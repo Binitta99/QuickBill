@@ -1,9 +1,1 @@
-project_id = "daily-basket"
-
-# Razorpay calls this endpoint without a Supabase JWT; it is protected by the
-# webhook signature check instead. All other functions keep JWT verification on.
-[functions.razorpay-webhook]
-verify_jwt = false
-
-[functions.low-stock-push]
-verify_jwt = false
+project_id = "quickbill"

@@ -8,34 +8,58 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-  registerType: 'autoUpdate',
-  workbox: {
-    importScripts: ['push-sw.js'], // admin order alerts (public/push-sw.js)
-    globPatterns: ['**/*.{js,css,html,svg,png,ico}', '**/*latin-opsz-normal*.woff2'],
-    runtimeCaching: [
-      {
-        // Product images (they come from Supabase storage)
-        urlPattern: ({ request }) => request.destination === 'image',
-        handler: 'CacheFirst',
-        options: {
-          cacheName: 'product-images',
-          expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 30 },
-          cacheableResponse: { statuses: [0, 200] },
-        },
+      registerType: 'autoUpdate',
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,ico}', '**/*latin-opsz-normal*.woff2'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ request }) => request.destination === 'image',
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'shop-images',
+              expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+        ],
       },
-    ],
-  },
       manifest: {
-        name: 'DailyBasket',
-        short_name: 'DailyBasket',
-        theme_color: '#15803d',
+        id: '/',
+        name: 'QuickBill',
+        short_name: 'QuickBill',
+        description: 'Offline-first billing for small shops.',
+        theme_color: '#176b3b',
         background_color: '#ffffff',
         display: 'standalone',
         start_url: '/',
+        scope: '/',
         icons: [
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
           { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
           { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+        ],
+        shortcuts: [
+          {
+            name: 'New bill',
+            short_name: 'Bill',
+            description: 'Start a new customer bill.',
+            url: '/bill/new',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }]
+          },
+          {
+            name: 'Items',
+            short_name: 'Items',
+            description: 'Open the item list.',
+            url: '/items',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }]
+          },
+          {
+            name: 'Customer ledger',
+            short_name: 'Ledger',
+            description: 'Open customer accounts.',
+            url: '/ledger',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }]
+          }
         ]
       }
     })
