@@ -1,20 +1,39 @@
+import { useState } from 'react'
+import { login, shopId } from './data'
+import Items from './Items'
+
 export default function App() {
+  const [signedIn, setSignedIn] = useState(!!shopId())
+
+  if (signedIn) {
+    return (
+      <main>
+        <header><h1>QuickBill</h1></header>
+        {localStorage.getItem('role') === 'owner'
+          ? <Items />
+          : <p>Signed in as staff. Billing comes next.</p>}
+      </main>
+    )
+  }
+
   return (
-    <main className="app-shell">
-      <section className="welcome-card" aria-labelledby="app-title">
-        <div className="brand-mark" aria-hidden="true">
-          Q
-        </div>
-        <p className="eyebrow">SHOPKEEPER WORKSPACE test</p>
-        <h1 id="app-title">QuickBill</h1>
-        <p className="welcome-copy">
-          Your app shell is ready. The billing experience will be built here next.
-        </p>
-        <div className="ready-indicator">
-          <span className="ready-dot" aria-hidden="true" />
-          PWA starter ready
-        </div>
-      </section>
+    <main className="login">
+      <form className="card" onSubmit={async e => {
+        e.preventDefault()
+        const f = new FormData(e.currentTarget)
+        try {
+          await login(String(f.get('email')), String(f.get('password')))
+          setSignedIn(true)
+        } catch (err) {
+          alert((err as Error).message)
+        }
+      }}>
+        <h1>QuickBill</h1>
+        <p className="muted">Sign in to your shop</p>
+        <input name="email" type="email" placeholder="Email" required />
+        <input name="password" type="password" placeholder="Password" required />
+        <button className="primary">Sign in</button>
+      </form>
     </main>
   )
 }
