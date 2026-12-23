@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { requestNotificationPermission } from './notify'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
@@ -34,6 +35,13 @@ export async function login(email: string, password: string) {
   localStorage.setItem('userName', data.user.user_metadata.name ?? '')
   localStorage.setItem('email', data.user.email ?? '')
   localStorage.setItem('userId', data.user.id)
+
+  // Request persistent storage silently — prevents the browser from evicting
+  // IndexedDB under storage pressure. No UI needed; ignore if unsupported.
+  navigator.storage?.persist?.().catch(() => {})
+
+  // Request notification permission silently — needed for local sync/stock alerts.
+  await requestNotificationPermission()
 }
 
 export function logout() {

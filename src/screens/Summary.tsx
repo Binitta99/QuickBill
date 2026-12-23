@@ -1,8 +1,45 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db } from '../db'
+import { db, type Bill } from '../db'
 import { shopId } from '../data'
 
 const toRupees = (paise: number) => `₹${(paise / 100).toFixed(2)}`
+const toRaw = (paise: number) => (paise / 100).toFixed(2)
+
+function exportCSV(bills: Bill[], date: string) {
+  if (bills.length === 0) return alert('No bills today to export.')
+
+  const rows: string[] = [
+    ['Bill ID', 'Time', 'Payment Mode', 'Item', 'Qty', 'Unit', 'Price (₹)', 'Line Total (₹)', 'Discount (₹)', 'Bill Total (₹)'].join(',')
+  ]
+
+  for (const bill of bills) {
+    const time = new Date(bill.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+    for (const line of bill.lines) {
+      const lineTotal = (line.price_paise * line.quantity) / 100
+      rows.push([
+        bill.id,
+        time,
+        bill.payment_mode,
+        `"${line.name.replace(/"/g, '""')}"`,
+        line.quantity,
+        line.unit,
+        toRaw(line.price_paise),
+        lineTotal.toFixed(2),
+        toRaw(bill.discount_paise),
+        toRaw(bill.total_paise),
+      ].join(','))
+    }
+  }
+
+  const csv = rows.join('\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `quickbill-${date}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+}
 
 export default function Summary() {
   const today = new Date().toISOString().slice(0, 10)
@@ -62,9 +99,19 @@ export default function Summary() {
             {new Date().toDateString()}
           </p>
         </div>
-        {todayBills.length === 0 && (
-          <span className="summary-pill summary-pill--grey">No sales today</span>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {todayBills.length === 0 && (
+            <span className="summary-pill summary-pill--grey">No sales today</span>
+          )}
+          <button
+            type="button"
+            style={{ width: 'auto', padding: '8px 16px' }}
+            onClick={() => exportCSV(todayBills, today)}
+            aria-label="Export today's bills as CSV"
+          >
+            ⬇ Export CSV
+          </button>
+        </div>
       </div>
 
       {/* ── Stat cards row ── */}

@@ -1,5 +1,6 @@
 import { supabase, shopId } from './data'
 import { db } from './db'
+import { notifySyncComplete } from './notify'
 
 let isSyncing = false
 
@@ -268,7 +269,7 @@ async function drainStockOutbox() {
 export function registerOnlineListener() {
   window.addEventListener('online', () => {
     console.log('[sync] back online — starting full sync')
-    fullSync()
+    triggerFull()
   })
 }
 
@@ -278,5 +279,36 @@ export function registerOnlineListener() {
 // any local write without waiting for the next online event or page refresh.
 export async function triggerPush() {
   if (!navigator.onLine) return   // offline — sync engine will catch it on reconnect
+
+  const before = await countDirty()
   await pushSync()
+  const after = await countDirty()
+
+  // Notify only when there was something to sync and it's all clear now
+  if (before > 0 && after === 0) {
+    notifySyncComplete()
+  }
+}
+
+// Pull then push, with sync-complete notification.
+// Used by the online listener so the notification fires on reconnect too.
+async function triggerFull() {
+  const before = await countDirty()
+  await fullSync()
+  const after = await countDirty()
+
+  if (before > 0 && after === 0) {
+    notifySyncComplete()
+  }
+}
+
+async function countDirty(): Promise<number> {
+  const [items, customers, bills, payments, outbox] = await Promise.all([
+    db.items.where('not_synced').equals(1).count(),
+    db.customers.where('not_synced').equals(1).count(),
+    db.bills.where('not_synced').equals(1).count(),
+    db.payments.where('not_synced').equals(1).count(),
+    db.stockOutbox.count(),
+  ])
+  return items + customers + bills + payments + outbox
 }

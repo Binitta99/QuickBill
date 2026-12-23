@@ -82,6 +82,11 @@ class DB extends Dexie {
       payments:    'id, shop_id, customer_id, created_at, not_synced',
       stockOutbox: 'id, item_id',
     })
+
+    this.version(3).stores({
+      // Add shop_id index to items (was missing in v2)
+      items: 'id, shop_id, not_synced',
+    })
   }
 }
 

@@ -8,7 +8,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,ico}', '**/*latin-opsz-normal*.woff2'],
         runtimeCaching: [
@@ -37,6 +37,22 @@ export default defineConfig({
           { src: 'quickbill-icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'quickbill-icon-512.png', sizes: '512x512', type: 'image/png' },
           { src: 'quickbill-maskable-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+        ],
+        screenshots: [
+          {
+            src: 'screenshot-1.png',
+            sizes: '1920x1080',
+            type: 'image/png',
+            form_factor: 'wide',
+            label: 'QuickBill dashboard'
+          },
+          {
+            src: 'screenshot-2.png',
+            sizes: '1920x1080',
+            type: 'image/png',
+            form_factor: 'wide',
+            label: 'QuickBill billing screen'
+          }
         ],
         shortcuts: [
           {

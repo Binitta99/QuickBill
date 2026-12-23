@@ -296,3 +296,221 @@ was accidentally replaced with a placeholder during a merge and needed rewiring.
 5. Check IndexedDB → stockOutbox has the entry
 6. Turn network on → sync fires → entry disappears from stockOutbox
 7. Check Supabase items table → available_qty updated
+
+---
+
+## Extra — useAutoSync (Immediate push after any write)
+
+### What we did
+Created a React hook that watches the dirty row count and automatically
+triggers a push sync 500ms after any local write, without waiting for
+a page refresh or reconnect event.
+
+### Why
+Without this, a bill created while online would sit in Dexie with not_synced=1
+and show the pending badge even though the network is available. The user
+would need to refresh to trigger a sync. useAutoSync fixes this.
+
+### Files changed
+- **src/useAutoSync.ts** — new file
+  - `useAutoSync()`: uses `useLiveQuery` to watch total dirty count across all tables
+  - When count goes above 0 and navigator.onLine is true, starts a 500ms debounce timer
+  - After debounce fires, calls `triggerPush()`
+  - Debounce prevents hammering the server when multiple rows are written in quick succession
+
+- **src/App.tsx** — updated
+  - Calls `useAutoSync()` at the top of the App component so it runs globally
+
+### Test
+1. Log in and stay online
+2. Create a new bill → pending badge appears briefly then disappears
+3. No manual refresh needed
+
+---
+
+## Extra — bootstrap() (Network-first on page load)
+
+### What we did
+Wrapped the React render in an async bootstrap function that pulls fresh
+data from Supabase before showing the app, if the network is available.
+
+### Why
+Without this, refreshing the page would show stale Dexie data until the
+online event fired. The bootstrap ensures the user always sees the latest
+server data on load when online.
+
+### Files changed
+- **src/main.tsx** — updated
+  - Wrapped `ReactDOM.createRoot(...).render(...)` in an async `bootstrap()` function
+  - If online and logged in: shows a loading screen, awaits `pullSync()`, then renders
+  - If offline or not logged in: renders immediately from Dexie
+
+### Test
+1. Make a change on another device
+2. Refresh this device → data updates immediately without waiting
+
+---
+
+## Step 7a — Update Prompt
+
+### What we did
+Added a banner that appears when a new version of the app is deployed,
+letting the user choose to update immediately or dismiss it.
+
+### Why
+vite-plugin-pwa with registerType:'autoUpdate' silently updates the service
+worker, which can confuse users when the app suddenly changes. With 'prompt',
+the update waits for user confirmation. This is the correct UX for a production app.
+
+### Files changed
+- **src/components/UpdatePrompt.tsx** — new file
+  - Uses `useRegisterSW` from `vite-plugin-pwa/react` to detect a waiting SW
+  - Only shows the banner when `servedBySW` is true (i.e. the app is running
+    under a service worker, not a plain browser tab on localhost)
+  - "Update now" button calls `updateServiceWorker(true)` then reloads
+  - "Later" button dismisses the banner without updating
+
+- **src/vite-pwa.d.ts** — new file
+  - Type reference for vite-plugin-pwa/react so TypeScript recognises `useRegisterSW`
+
+- **vite.config.ts** — updated
+  - Changed `registerType` from `'autoUpdate'` to `'prompt'`
+
+- **src/components/Layout.tsx** — updated
+  - Renders `<UpdatePrompt />` at the top of the layout
+
+- **src/index.css** — updated
+  - Added `.update-banner` styles: fixed bottom bar, green background, flex layout
+
+### Key concepts used
+- **servedBySW check**: `!!navigator.serviceWorker?.controller` — true only when
+  a SW is actually controlling the page. Prevents the banner from firing on a
+  hard refresh where the SW is re-registering.
+- **registerType:'prompt'**: the SW installs silently but waits before activating.
+  `updateServiceWorker(true)` sends `SKIP_WAITING` to the waiting SW, then the
+  page reloads to pick up the new version.
+
+### Test
+1. `npm run build && npm run preview`
+2. Open the app — no banner (no waiting SW yet)
+3. Make a code change, rebuild, while keeping the preview tab open
+4. Open a second tab to the same preview URL → go back to first tab
+5. Banner should appear: "A new version is available"
+
+---
+
+## Step 7b — Persistent Storage
+
+### What we did
+Added a silent call to `navigator.storage.persist()` inside `login()`.
+
+### Why
+Browsers can evict IndexedDB data under storage pressure (low disk space).
+Calling persist() asks the browser to protect this origin's storage from
+eviction. For an offline-first billing app, losing IndexedDB data would
+mean losing unsynced bills — unacceptable.
+
+### Files changed
+- **src/data.ts** — updated
+  - Added `navigator.storage?.persist?.().catch(() => {})` at the end of `login()`
+  - Optional chaining handles browsers that don't support the Storage API (older iOS)
+  - `.catch(() => {})` silences any rejection — the user never sees an error
+
+### Test
+DevTools → Application → Storage → after login, "Persistent" checkbox should be ticked.
+
+---
+
+## Step 7c — Notifications
+
+### What we did
+Added local notifications for two events: sync completed and stock updated.
+Also requests notification permission silently after login.
+
+### Why
+The FRD requires push notification support. Since this app has no server
+sending pushes (no events that happen without the user's action), we use
+local notifications — fired directly from the app code — for real events:
+sync completing and stock being adjusted.
+
+### Files changed
+- **src/notify.ts** — new file
+  - `requestNotificationPermission()`: asks once after login, skips if already
+    granted or denied, safe on iOS Safari (feature detection)
+  - `showNotification()`: shows via SW registration when available (required on
+    Android), falls back to `new Notification()` on desktop
+  - `notifySyncComplete()`: "QuickBill synced ✓" — fires when pending count drops to 0
+  - `notifyStockUpdated()`: "Stock restocked/corrected" — fires after a stock
+    adjustment is saved to the outbox
+
+- **src/data.ts** — updated
+  - `login()` now calls `requestNotificationPermission()` after setting localStorage
+
+- **src/sync.ts** — updated
+  - `triggerPush()`: counts dirty rows before and after pushSync, fires
+    `notifySyncComplete()` when count drops to 0
+  - `triggerFull()`: same logic for the reconnect path (online event)
+  - `registerOnlineListener()`: now calls `triggerFull()` instead of `fullSync()`
+    so the notification fires on reconnect too
+
+- **src/screens/Items.tsx** — updated
+  - `saveEdit()`: fires `notifyStockUpdated()` after adding a stock outbox entry
+
+### Test
+1. Log in → browser shows notification permission prompt → grant it
+2. Edit an item stock → "Stock restocked" notification appears immediately
+3. Go offline → create a bill → come back online
+4. "QuickBill synced ✓" notification appears within 1-2 seconds
+
+---
+
+## Step 8 — Manifest Screenshots
+
+### What we did
+Added two screenshots to the web app manifest so the browser shows a
+preview carousel in the install dialog.
+
+### Why
+The FRD requires "Manifest screenshots and description (richer install dialog)"
+under common requirements. Chrome shows the carousel on HTTPS installs.
+
+### Files changed
+- **public/screenshot-1.png** — new file (1920×1080 desktop screenshot)
+- **public/screenshot-2.png** — new file (1920×1080 desktop screenshot)
+- **vite.config.ts** — updated
+  - Added `screenshots` array to the manifest with both images,
+    `form_factor: 'wide'`, and descriptive labels
+
+### Test
+Deploy to Vercel → visit the HTTPS URL → install prompt shows screenshot carousel.
+On localhost the carousel does not appear (Chrome requires HTTPS for this feature).
+
+---
+
+## Step 9 — CSV Export
+
+### What we did
+Added an "Export CSV" button to the Daily Summary screen that downloads
+today's bills as a spreadsheet-ready CSV file.
+
+### Why
+The FRD lists CSV export as a stretch goal: "CSV export for the accountant."
+The file is built entirely from local Dexie data — no network call needed.
+
+### Files changed
+- **src/screens/Summary.tsx** — updated
+  - Added `exportCSV(bills, date)` function above the component
+  - Builds CSV rows: one row per bill line, columns are Bill ID, Time,
+    Payment Mode, Item, Qty, Unit, Price, Line Total, Discount, Bill Total
+  - Wraps item names in quotes and escapes internal quotes (handles names
+    like `"Basmati" Rice` correctly)
+  - Creates a Blob, triggers download via a temporary `<a>` element,
+    revokes the object URL immediately after
+  - Added "⬇ Export CSV" button in the page header next to the date
+  - Shows an alert if there are no bills today (prevents empty file download)
+
+### Test
+1. Create some bills for today
+2. Go to Summary → click "⬇ Export CSV"
+3. File named `quickbill-YYYY-MM-DD.csv` downloads
+4. Open in Excel or Google Sheets — each row is one item line from a bill

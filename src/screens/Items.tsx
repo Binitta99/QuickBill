@@ -2,12 +2,11 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Item } from '../db'
 import { shopId } from '../data'
+import { notifyStockUpdated } from '../notify'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
 const units = ['kg', 'litre', 'piece', 'packet']
 const isOwner = () => localStorage.getItem('role') === 'owner'
-
-// ── Types ─────────────────────────────────────────────────────────────────────
 
 type NewRow = {
   key: string
@@ -38,9 +37,11 @@ type EditState = {
 // ── Main component ────────────────────────────────────────────────────────────
 
 export default function Items() {
+  const shop = shopId()  // capture once — passed as dep to useLiveQuery
+
   const items = useLiveQuery(
-    () => db.items.filter(i => i.shop_id === shopId()).toArray(),
-    []
+    () => db.items.where('shop_id').equals(shop).toArray(),
+    [shop]
   ) ?? []
 
   const outbox = useLiveQuery(() => db.stockOutbox.toArray(), []) ?? []
@@ -75,7 +76,7 @@ export default function Items() {
       await db.items.bulkPut(
         filled.map(r => ({
           id: crypto.randomUUID(),
-          shop_id: shopId(),
+          shop_id: shop,
           name: r.name.trim(),
           price_paise: Math.round(Number(r.price) * 100),
           unit: r.unit,
@@ -129,11 +130,13 @@ export default function Items() {
       // If a stock change was entered, add to outbox
       const qty = Number(editState.stockQty)
       if (editState.stockQty && qty > 0) {
+        const finalQty = editState.stockType === 'restock' ? qty : -qty
         await db.stockOutbox.add({
           id: crypto.randomUUID(),
           item_id: editState.item.id,
-          quantity: editState.stockType === 'restock' ? qty : -qty,
+          quantity: finalQty,
         })
+        notifyStockUpdated(editState.name.trim(), finalQty, editState.unit)
       }
 
       setEditState(null)

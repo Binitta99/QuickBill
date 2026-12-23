@@ -1,6 +1,7 @@
 import { NavLink, Navigate, Outlet } from 'react-router-dom'
 import { shopId } from '../data'
 import Header from './Header'
+import UpdatePrompt from './UpdatePrompt'
 import '../App.css'
 
 const staffLinks = [
@@ -31,6 +32,7 @@ export default function Layout() {
       </nav>
       <main>
         <Header />
+        <UpdatePrompt />
         <Outlet />
       </main>
     </div>
