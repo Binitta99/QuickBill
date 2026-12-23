@@ -11,6 +11,10 @@ npm install
 npm run dev
 ```
 
+## Supabase client setup
+
+Copy `.env.example` to `.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from your Supabase project's API settings. Use only the public anon/publishable key in frontend variables; never put a service-role or secret key in a `VITE_` variable. Restart Vite after changing `.env`.
+
 ## Verify the PWA
 
 ```sh
