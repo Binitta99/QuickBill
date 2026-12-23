@@ -1,6 +1,20 @@
-main:not(.login) { margin-left: 84px; padding: 16px; min-width: 0; }
+/* Layout shell: side nav + content side by side */
+.app-shell {
+  display: flex;
+  min-height: 100vh;
+}
 
-.side-nav { position: fixed; top: 0; bottom: 0; left: 0; width: 84px; z-index: 5;
+main:not(.login) {
+  flex: 1;
+  min-width: 0;
+  padding: 16px;
+  box-sizing: border-box;
+  max-width: 100%;
+  /* override the index.css max-width:640px centring */
+  margin: 0;
+}
+
+.side-nav { position: sticky; top: 0; height: 100vh; width: 84px; flex-shrink: 0; z-index: 5;
   display: flex; flex-direction: column; gap: 4px; padding: 8px 6px;
   box-sizing: border-box; background: #e0f2fe; overflow-y: auto; }
 .side-nav a { display: flex; flex-direction: column; align-items: center; gap: 4px;
@@ -45,5 +59,6 @@ main:not(.login) { margin-left: 84px; padding: 16px; min-width: 0; }
 
 @media print {
   .topbar, .side-nav, .no-print { display: none; }
-  main:not(.login) { margin-left: 0; }
+  .app-shell { display: block; }
+  main:not(.login) { margin: 0; padding: 0; }
 }

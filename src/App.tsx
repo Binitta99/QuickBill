@@ -6,26 +6,32 @@ import BillView from './screens/BillView'
 import Items from './screens/Items'
 import Customers from './screens/Customers'
 import Ledger from './screens/Ledger'
+import Summary from './screens/Summary'
+import Inventory from './screens/Inventory'
+import { useAutoSync } from './useAutoSync'
 import './App.css'
 
-const Placeholder = ({ title }: { title: string }) => <h2>{title}</h2>
-
-const OwnerItems = () =>
-  localStorage.getItem('role') === 'owner' ? <Items /> : <Navigate to="/bill/new" replace />
+const OwnerOnly = ({ children }: { children: React.ReactNode }) =>
+  localStorage.getItem('role') === 'owner'
+    ? <>{children}</>
+    : <Navigate to="/bill/new" replace />
 
 export default function App() {
+  useAutoSync()   // watches dirty rows, pushes to Supabase whenever online
+
   return (
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route element={<Layout />}>
-          <Route path="/bill/new" element={<NewBill />} />
-          <Route path="/bill/:id" element={<BillView />} />
-          <Route path="/items" element={<OwnerItems />} />
+          <Route path="/bill/new"  element={<NewBill />} />
+          <Route path="/bill/:id"  element={<BillView />} />
           <Route path="/customers" element={<Customers />} />
-          <Route path="/ledger" element={<Ledger />} />
-          <Route path="/summary" element={<Placeholder title="Summary" />} />
-          <Route path="*" element={<Navigate to="/bill/new" replace />} />
+          <Route path="/ledger"    element={<Ledger />} />
+          <Route path="/summary"   element={<Summary />} />
+          <Route path="/items"     element={<OwnerOnly><Items /></OwnerOnly>} />
+          <Route path="/inventory" element={<OwnerOnly><Inventory /></OwnerOnly>} />
+          <Route path="*"          element={<Navigate to="/bill/new" replace />} />
         </Route>
       </Routes>
     </BrowserRouter>

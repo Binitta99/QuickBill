@@ -5,7 +5,7 @@ let isSyncing = false
 
 // ── Main entry points ─────────────────────────────────────────────────────────
 
-// Pull: download items and customers from Supabase into Dexie.
+// Pull: download items, customers, bills and payments from Supabase into Dexie.
 // Runs after login and when the browser comes back online.
 export async function pullSync() {
   const shop = shopId()
@@ -16,6 +16,8 @@ export async function pullSync() {
   try {
     await pullItems(shop)
     await pullCustomers(shop)
+    await pullBills(shop)
+    await pullPayments(shop)
   } finally {
     isSyncing = false
   }
@@ -90,6 +92,48 @@ async function pullCustomers(shop: string) {
   )
 
   console.log(`[sync] pulled ${data.length} customers`)
+}
+
+async function pullBills(shop: string) {
+  const { data, error } = await supabase
+    .from('bills')
+    .select('id, shop_id, customer_id, lines, discount_paise, total_paise, payment_mode, created_by, created_at')
+    .eq('shop_id', shop)
+
+  if (error) {
+    console.error('[sync] pullBills failed:', error.message)
+    return
+  }
+
+  await db.bills.bulkPut(
+    data.map(row => ({
+      ...row,
+      // Supabase returns jsonb as a string when selected via REST —
+      // parse it if needed so bill.lines is always a proper array in Dexie
+      lines: typeof row.lines === 'string' ? JSON.parse(row.lines) : row.lines,
+      not_synced: 0,
+    }))
+  )
+
+  console.log(`[sync] pulled ${data.length} bills`)
+}
+
+async function pullPayments(shop: string) {
+  const { data, error } = await supabase
+    .from('payments')
+    .select('id, shop_id, customer_id, amount_paise, mode, created_by, created_at')
+    .eq('shop_id', shop)
+
+  if (error) {
+    console.error('[sync] pullPayments failed:', error.message)
+    return
+  }
+
+  await db.payments.bulkPut(
+    data.map(row => ({ ...row, not_synced: 0 }))
+  )
+
+  console.log(`[sync] pulled ${data.length} payments`)
 }
 
 // ── Push ──────────────────────────────────────────────────────────────────────
@@ -226,4 +270,13 @@ export function registerOnlineListener() {
     console.log('[sync] back online — starting full sync')
     fullSync()
   })
+}
+
+// ── Auto push ─────────────────────────────────────────────────────────────────
+
+// Call pushSync if network is available. Used to push immediately after
+// any local write without waiting for the next online event or page refresh.
+export async function triggerPush() {
+  if (!navigator.onLine) return   // offline — sync engine will catch it on reconnect
+  await pushSync()
 }

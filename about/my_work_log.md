@@ -240,3 +240,59 @@ This screen works fully offline because it only reads from Dexie.
   we flatMap all bills into individual lines, then group by item_id and sum quantities.
 - **All paise arithmetic**: totals are summed in paise, divided by 100 only
   at display time to avoid floating point errors.
+
+---
+
+## Step 6 — Inventory Screen (/inventory) + Summary Fix
+
+### What we did
+Built the owner-only inventory management screen and fixed the Summary route
+which had been replaced by a placeholder after a merge conflict.
+
+### Why
+Staff are billing staff only — they create bills but never manage stock.
+Only the owner can see stock levels and trigger restocks. The Summary screen
+was accidentally replaced with a placeholder during a merge and needed rewiring.
+
+### Files changed
+- **src/screens/Inventory.tsx** — new file
+  - Shows all items with current available_qty from Dexie
+  - Highlights items with stock ≤ 5 in red with a low stock warning card
+  - Owner can select any item and submit a restock (add) or correction (remove)
+  - On submit, writes a UUID-stamped entry to db.stockOutbox — does NOT write
+    available_qty directly (server trigger manages that)
+  - Shows a "Pending" column in the table for outbox entries not yet synced
+  - Staff cannot reach this screen — OwnerOnly guard in App.tsx redirects to /bill/new
+
+- **src/App.tsx** — updated
+  - Added import and route for Inventory at /inventory
+  - Added import for Summary and wired it to /summary (replacing the placeholder)
+  - Replaced the OwnerItems inline component with a reusable OwnerOnly wrapper
+    used by both /items and /inventory routes
+
+- **src/components/Layout.tsx** — updated
+  - Added "Stock" NavLink to bottom nav, visible to owner only
+  - Reordered nav: Bill, Ledger, Summary (all roles) | Items, Stock (owner only)
+
+### Key concepts used
+- **stockOutbox pattern**: the owner taps "Save" → a row is added to stockOutbox
+  with a fresh UUID as the idempotency key. The sync engine (drainStockOutbox in
+  sync.ts) picks it up and calls apply_stock_change RPC. On success the row is
+  deleted. On failure it stays for retry.
+- **Pending column**: reads all stockOutbox entries and builds a Map of
+  item_id → pending quantity. This shows the owner what changes are waiting
+  to reach the server even before sync runs.
+- **Low stock threshold**: ≤ 5 units triggers a warning. The number is a
+  simple client-side check on available_qty from Dexie (which was last updated
+  by pull sync from Supabase).
+- **OwnerOnly guard**: a small wrapper component in App.tsx that checks
+  localStorage role and redirects staff away from owner-only routes.
+
+### Test
+1. Log in as owner → bottom nav shows Items and Stock tabs
+2. Log in as staff → Items and Stock tabs not visible, /inventory redirects to /bill/new
+3. As owner, go to Stock → see all items with quantities
+4. Turn network off → tap Update on an item → enter qty → Save
+5. Check IndexedDB → stockOutbox has the entry
+6. Turn network on → sync fires → entry disappears from stockOutbox
+7. Check Supabase items table → available_qty updated

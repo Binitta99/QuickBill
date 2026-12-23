@@ -3,24 +3,28 @@ import { shopId } from '../data'
 import Header from './Header'
 import '../App.css'
 
-const links = [
-  { to: '/bill/new', icon: '🧾', label: 'Bill' },
-  { to: '/customers', icon: '👥', label: 'Customers' },
-  { to: '/ledger', icon: '📒', label: 'Ledger' },
-  { to: '/summary', icon: '📊', label: 'Summary' },
+const staffLinks = [
+  { to: '/bill/new',   icon: '🧾', label: 'Bill' },
+  { to: '/customers',  icon: '👥', label: 'Customers' },
+  { to: '/ledger',     icon: '📒', label: 'Ledger' },
+  { to: '/summary',    icon: '📊', label: 'Summary' },
+]
+
+const ownerLinks = [
+  ...staffLinks,
+  { to: '/items',      icon: '📦', label: 'Items' },
+  { to: '/inventory',  icon: '🏪', label: 'Stock' },
 ]
 
 export default function Layout() {
   if (!shopId()) return <Navigate to="/login" replace />
-
-  const shown = localStorage.getItem('role') === 'owner'
-    ? [...links, { to: '/items', icon: '📦', label: 'Items' }]
-    : links
+  const isOwner = localStorage.getItem('role') === 'owner'
+  const links = isOwner ? ownerLinks : staffLinks
 
   return (
-    <>
+    <div className="app-shell">
       <nav className="side-nav" aria-label="Main">
-        {shown.map(l => (
+        {links.map(l => (
           <NavLink key={l.to} to={l.to}>
             <span aria-hidden="true">{l.icon}</span>{l.label}
           </NavLink>
@@ -30,6 +34,6 @@ export default function Layout() {
         <Header />
         <Outlet />
       </main>
-    </>
+    </div>
   )
 }

@@ -1,92 +1,155 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
+import { shopId } from '../data'
+
+const toRupees = (paise: number) => `₹${(paise / 100).toFixed(2)}`
 
 export default function Summary() {
-  const today = new Date().toISOString().slice(0, 10) // e.g. "2024-12-20"
+  const today = new Date().toISOString().slice(0, 10)
 
-  const bills = useLiveQuery(
-    () => db.bills.filter(b => b.created_at.startsWith(today)).toArray(),
-    [today]
-  ) ?? []
+  const data = useLiveQuery(async () => {
+    const [todayBills, allCreditBills, allPayments] = await Promise.all([
+      db.bills.filter(b => b.shop_id === shopId() && b.created_at.startsWith(today)).toArray(),
+      db.bills.filter(b => b.shop_id === shopId() && b.payment_mode === 'credit').toArray(),
+      db.payments.filter(p => p.shop_id === shopId()).toArray(),
+    ])
+    return { todayBills, allCreditBills, allPayments }
+  }, [today])
 
-  if (bills.length === 0) {
-    return (
-      <div className="card">
-        <h2>Daily Summary</h2>
-        <p className="muted">No sales today.</p>
-      </div>
-    )
-  }
+  if (!data) return <p>Loading…</p>
 
-  // ── Totals ──────────────────────────────────────────────────────────────────
-  const totalPaise   = bills.reduce((sum, b) => sum + b.total_paise, 0)
-  const cashPaise    = bills.filter(b => b.payment_mode === 'cash').reduce((sum, b) => sum + b.total_paise, 0)
-  const upiPaise     = bills.filter(b => b.payment_mode === 'upi').reduce((sum, b) => sum + b.total_paise, 0)
-  const creditPaise  = bills.filter(b => b.payment_mode === 'credit').reduce((sum, b) => sum + b.total_paise, 0)
+  const { todayBills, allCreditBills, allPayments } = data
 
-  // ── Top 5 items ─────────────────────────────────────────────────────────────
-  // Flatten all bill lines, group by item_id, sum quantities
+  // ── Today's totals ────────────────────────────────────────────────────────
+  const totalPaise  = todayBills.reduce((s, b) => s + b.total_paise, 0)
+  const cashPaise   = todayBills.filter(b => b.payment_mode === 'cash').reduce((s, b) => s + b.total_paise, 0)
+  const upiPaise    = todayBills.filter(b => b.payment_mode === 'upi').reduce((s, b) => s + b.total_paise, 0)
+  const creditPaise = todayBills.filter(b => b.payment_mode === 'credit').reduce((s, b) => s + b.total_paise, 0)
+
+  // ── Top 5 items ───────────────────────────────────────────────────────────
   const qtyMap = new Map<string, { name: string; unit: string; qty: number }>()
-
-  for (const bill of bills) {
+  for (const bill of todayBills) {
     for (const line of bill.lines) {
       const existing = qtyMap.get(line.item_id)
-      if (existing) {
-        existing.qty += line.quantity
-      } else {
-        qtyMap.set(line.item_id, { name: line.name, unit: line.unit, qty: line.quantity })
-      }
+      if (existing) existing.qty += line.quantity
+      else qtyMap.set(line.item_id, { name: line.name, unit: line.unit, qty: line.quantity })
     }
   }
+  const top5 = Array.from(qtyMap.values()).sort((a, b) => b.qty - a.qty).slice(0, 5)
+  const uniqueItemCount = qtyMap.size
 
-  const top5 = Array.from(qtyMap.values())
-    .sort((a, b) => b.qty - a.qty)
-    .slice(0, 5)
-
-  const toRupees = (paise: number) => `₹${(paise / 100).toFixed(2)}`
+  // ── Outstanding credit ────────────────────────────────────────────────────
+  const balanceMap = new Map<string, number>()
+  for (const bill of allCreditBills) {
+    if (!bill.customer_id) continue
+    balanceMap.set(bill.customer_id, (balanceMap.get(bill.customer_id) ?? 0) + bill.total_paise)
+  }
+  for (const payment of allPayments) {
+    balanceMap.set(payment.customer_id, (balanceMap.get(payment.customer_id) ?? 0) - payment.amount_paise)
+  }
+  const debtors = Array.from(balanceMap.entries()).filter(([, bal]) => bal > 0)
+  const totalOutstandingPaise = debtors.reduce((s, [, bal]) => s + bal, 0)
+  const debtorCount = debtors.length
 
   return (
-    <div>
-      <div className="card">
-        <h2>Daily Summary</h2>
-        <p className="muted">{new Date().toDateString()}</p>
+    <div className="summary-page">
 
-        <div className="summary-total">
-          <span>Total Sales</span>
-          <strong>{toRupees(totalPaise)}</strong>
+      {/* ── Page header ── */}
+      <div className="summary-header">
+        <div>
+          <h2 style={{ margin: 0 }}>Daily Summary</h2>
+          <p style={{ margin: '4px 0 0', color: 'var(--muted)', fontSize: '0.875rem' }}>
+            {new Date().toDateString()}
+          </p>
         </div>
+        {todayBills.length === 0 && (
+          <span className="summary-pill summary-pill--grey">No sales today</span>
+        )}
+      </div>
 
-        <div className="summary-split">
-          <div className="summary-row">
-            <span>💵 Cash</span>
-            <span>{toRupees(cashPaise)}</span>
-          </div>
-          <div className="summary-row">
-            <span>📱 UPI</span>
-            <span>{toRupees(upiPaise)}</span>
-          </div>
-          <div className="summary-row">
-            <span>📒 Credit</span>
-            <span>{toRupees(creditPaise)}</span>
-          </div>
+      {/* ── Stat cards row ── */}
+      <div className="summary-stats">
+        <div className="stat-card stat-card--green">
+          <span className="stat-label">Total Sales</span>
+          <span className="stat-value">{toRupees(totalPaise)}</span>
+          <span className="stat-sub">{todayBills.length} bill{todayBills.length !== 1 ? 's' : ''}</span>
+        </div>
+        <div className="stat-card stat-card--blue">
+          <span className="stat-label">Unique Items Sold</span>
+          <span className="stat-value">{uniqueItemCount}</span>
+          <span className="stat-sub">distinct products</span>
+        </div>
+        <div className="stat-card stat-card--red">
+          <span className="stat-label">Credit to Collect</span>
+          <span className="stat-value">{toRupees(totalOutstandingPaise)}</span>
+          <span className="stat-sub">{debtorCount} customer{debtorCount !== 1 ? 's' : ''} pending</span>
         </div>
       </div>
 
-      {top5.length > 0 && (
+      {/* ── Two column section ── */}
+      <div className="summary-cols">
+
+        {/* Payment split */}
         <div className="card">
-          <h2>Top Items Today</h2>
-          {top5.map((item, i) => (
-            <div className="summary-row" key={item.name}>
-              <span>{i + 1}. {item.name}</span>
-              <span>{item.qty} {item.unit}</span>
-            </div>
-          ))}
+          <h3 className="summary-section-title">Payment Split</h3>
+          <div className="split-row split-row--cash">
+            <span>💵 Cash</span>
+            <strong>{toRupees(cashPaise)}</strong>
+          </div>
+          <div className="split-row split-row--upi">
+            <span>📱 UPI</span>
+            <strong>{toRupees(upiPaise)}</strong>
+          </div>
+          <div className="split-row split-row--credit">
+            <span>📒 Credit given</span>
+            <strong>{toRupees(creditPaise)}</strong>
+          </div>
         </div>
-      )}
 
-      <div className="card">
-        <p className="muted">{bills.length} bill{bills.length > 1 ? 's' : ''} today</p>
+        {/* Top items */}
+        <div className="card">
+          <h3 className="summary-section-title">Top Items Today</h3>
+          {top5.length === 0
+            ? <p style={{ color: 'var(--muted)', margin: 0 }}>No items sold yet.</p>
+            : top5.map((item, i) => (
+              <div className="top-item-row" key={item.name}>
+                <span className="top-item-rank">{i + 1}</span>
+                <span className="top-item-name">{item.name}</span>
+                <span className="top-item-qty">{item.qty} {item.unit}</span>
+              </div>
+            ))
+          }
+        </div>
+
       </div>
+
+      {/* ── Outstanding credit detail ── */}
+      <div className="card">
+        <h3 className="summary-section-title">Outstanding Credit</h3>
+        <p style={{ color: 'var(--muted)', fontSize: '0.8rem', margin: '0 0 12px' }}>
+          Across all time, not just today
+        </p>
+        {debtorCount === 0
+          ? <p style={{ color: '#16a34a', fontWeight: 600, margin: 0 }}>✅ All credits settled</p>
+          : (
+            <div style={{ display: 'flex', gap: 24 }}>
+              <div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Total to collect</div>
+                <div style={{ fontSize: '1.5rem', fontWeight: 700, color: '#c0392b' }}>
+                  {toRupees(totalOutstandingPaise)}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Customers owing</div>
+                <div style={{ fontSize: '1.5rem', fontWeight: 700, color: '#c0392b' }}>
+                  {debtorCount}
+                </div>
+              </div>
+            </div>
+          )
+        }
+      </div>
+
     </div>
   )
 }
