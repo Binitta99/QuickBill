@@ -4,7 +4,7 @@ import Login from './screens/Login'
 import NewBill from './screens/NewBill'
 import BillView from './screens/BillView'
 import Items from './screens/Items'
-import './App.css'
+import Summary from './screens/Summary'
 
 const Placeholder = ({ title }: { title: string }) => <h2>{title}</h2>
 
@@ -22,7 +22,7 @@ export default function App() {
           <Route path="/items" element={<OwnerItems />} />
           <Route path="/customers" element={<Placeholder title="Customers" />} />
           <Route path="/ledger" element={<Placeholder title="Ledger" />} />
-          <Route path="/summary" element={<Placeholder title="Summary" />} />
+          <Route path="/summary" element={<Summary />} />
           <Route path="*" element={<Navigate to="/bill/new" replace />} />
         </Route>
       </Routes>

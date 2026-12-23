@@ -9,7 +9,7 @@ import { registerOnlineListener, fullSync } from './sync'
 // Open the database immediately so IndexedDB is ready before any component mounts
 db.open()
 
-// Register the online listener so sync fires whenever connectivity returns
+// Register the online listener so a full sync fires whenever connectivity returns
 registerOnlineListener()
 
 // If the user is already logged in (page refresh), run full sync right away
