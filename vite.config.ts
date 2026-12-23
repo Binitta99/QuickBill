@@ -28,7 +28,7 @@ export default defineConfig({
         name: 'QuickBill',
         short_name: 'QuickBill',
         description: 'Offline-first billing for small shops.',
-        theme_color: '#176b3b',
+        theme_color: '#0c4a6e',
         background_color: '#ffffff',
         display: 'standalone',
         start_url: '/',
