@@ -3,8 +3,14 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
 import { shopId } from '../data'
 
+const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
+
 export default function Customers() {
   const customers = useLiveQuery(() => db.customers.filter(c => c.shop_id === shopId()).toArray(), []) ?? []
+  const dues = useLiveQuery(async () => ({
+    bills: await db.bills.filter(b => b.shop_id === shopId() && b.payment_mode === 'credit').toArray(),
+    payments: await db.payments.filter(p => p.shop_id === shopId()).toArray(),
+  }), [])
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [search, setSearch] = useState('')
@@ -14,6 +20,13 @@ export default function Customers() {
   const shown = customers
     .filter(c => c.name.toLowerCase().includes(query) || (c.phone ?? '').includes(query))
     .sort((a, b) => a.name.localeCompare(b.name))
+
+  // pending = total of credit bills minus payments received
+  const pending = (id: string) => {
+    if (!dues) return 0
+    return dues.bills.filter(b => b.customer_id === id).reduce((s, b) => s + b.total_paise, 0) -
+      dues.payments.filter(p => p.customer_id === id).reduce((s, p) => s + p.amount_paise, 0)
+  }
 
   async function add(e: { preventDefault(): void }) {
     e.preventDefault()
@@ -56,10 +69,26 @@ export default function Customers() {
           value={search} onChange={e => setSearch(e.target.value)} />
       </p>
 
-      {shown.length === 0 && <p>No customers found.</p>}
-      <ul>
-        {shown.map(c => <li key={c.id}>{c.name} {c.phone}</li>)}
-      </ul>
+      {shown.length === 0 ? (
+        <p>No customers found.</p>
+      ) : (
+        <div className="sheet">
+          <table>
+            <thead>
+              <tr><th>Name</th><th>Phone no</th><th>Pending amount</th></tr>
+            </thead>
+            <tbody>
+              {shown.map(c => (
+                <tr key={c.id}>
+                  <td>{c.name}</td>
+                  <td>{c.phone ?? '—'}</td>
+                  <td>{dues ? rupees(pending(c.id)) : '…'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   )
 }
