@@ -6,6 +6,9 @@ import { shopId } from '../data'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
 
+const th = { textAlign: 'left', padding: 8, borderBottom: '2px solid #ccc' } as const
+const td = { textAlign: 'left', padding: 8, borderBottom: '1px solid #eee' } as const
+
 export default function Ledger() {
   const data = useLiveQuery(async () => ({
     customers: await db.customers.filter(c => c.shop_id === shopId()).toArray(),
@@ -16,6 +19,7 @@ export default function Ledger() {
   const [amount, setAmount] = useState('')
   const [mode, setMode] = useState<'cash' | 'upi'>('cash')
   const [saving, setSaving] = useState(false)
+  const [paymentError, setPaymentError] = useState('')
 
   if (!data) return <p>Loading…</p>
   const { customers, bills, payments } = data
@@ -35,8 +39,10 @@ export default function Ledger() {
   async function pay(e: { preventDefault(): void }) {
     e.preventDefault()
     const amount_paise = Math.round(Number(amount) * 100)
-    if (amount_paise <= 0 || amount_paise > balance(selected))
-      return alert('Enter an amount up to the balance.')
+    if (amount_paise <= 0 || amount_paise > balance(selected)) {
+      setPaymentError('Enter an amount up to the balance.')
+      return
+    }
 
     setSaving(true)
     try {
@@ -89,15 +95,47 @@ export default function Ledger() {
           )}
 
           <h3>History</h3>
-          <ul>
-            {history.map(h => (
-              <li key={h.id}>
-                {new Date(h.at).toLocaleString('en-IN')}: {h.label} {rupees(h.paise)}{' '}
-                {h.billId && <Link to={`/bill/${h.billId}`}>View bill</Link>}
-              </li>
-            ))}
-          </ul>
+          {history.length === 0 ? (
+            <p>No history yet.</p>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr>
+                    <th style={th}>Date</th>
+                    <th style={th}>Details</th>
+                    <th style={{ ...th, textAlign: 'right' }}>Amount</th>
+                    <th style={th}>Bill</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {history.map(h => (
+                    <tr key={h.id}>
+                      <td style={td}>{new Date(h.at).toLocaleString('en-IN')}</td>
+                      <td style={td}>{h.label}</td>
+                      <td style={{ ...td, textAlign: 'right' }}>{rupees(h.paise)}</td>
+                      <td style={td}>
+                        {h.billId ? <Link to={`/bill/${h.billId}`}>View bill</Link> : '-'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </>
+      )}
+
+      {paymentError && (
+        <div className="modal-backdrop" role="alertdialog" aria-modal="true"
+          aria-labelledby="payment-error-title" aria-describedby="payment-error-message">
+          <div className="modal-box">
+            <h3 id="payment-error-title">Invalid payment amount</h3>
+            <p id="payment-error-message">{paymentError}</p>
+            <button type="button" className="primary" autoFocus
+              onClick={() => setPaymentError('')}>OK</button>
+          </div>
+        </div>
       )}
     </section>
   )

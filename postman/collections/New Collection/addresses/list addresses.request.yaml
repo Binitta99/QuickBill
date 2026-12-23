@@ -1,5 +1,0 @@
-$kind: http-request
-url: ""
-method: GET
-examples: .resources/list addresses.resources/examples
-order: 2000
