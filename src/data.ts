@@ -1,22 +1,20 @@
 import { createClient } from '@supabase/supabase-js'
 
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
+
+if (!supabaseUrl) throw new Error('Missing VITE_SUPABASE_URL in .env')
+if (!supabaseAnonKey) throw new Error('Missing VITE_SUPABASE_ANON_KEY in .env')
+if (supabaseAnonKey.startsWith('sb_secret_')) {
+  throw new Error('VITE_SUPABASE_ANON_KEY must be the public anon key, not a secret key.')
+}
+
+export const supabase = createClient(supabaseUrl, supabaseAnonKey)
+
 export const shopId = () => localStorage.getItem('shop') ?? ''
+export const userId = () => localStorage.getItem('userId') ?? ''
 
 export async function login(email: string, password: string) {
-  const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
-  const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
-
-  if (!supabaseUrl) {
-    throw new Error('QuickBill setup is missing VITE_SUPABASE_URL. Add it to .env and restart the dev server.')
-  }
-  if (!supabaseAnonKey) {
-    throw new Error('QuickBill setup is missing VITE_SUPABASE_ANON_KEY. Add it to .env and restart the dev server.')
-  }
-  if (supabaseAnonKey.startsWith('sb_secret_')) {
-    throw new Error('VITE_SUPABASE_ANON_KEY must be the public anon/publishable key, not a secret key.')
-  }
-
-  const supabase = createClient(supabaseUrl, supabaseAnonKey)
   const { data, error } = await supabase.auth.signInWithPassword({ email, password })
   if (error) throw error
 
@@ -41,6 +39,6 @@ export async function login(email: string, password: string) {
 export function logout() {
   const keys = ['shop', 'role', 'shopName', 'userName', 'email', 'userId']
   Object.keys(localStorage)
-    .filter(k => k.startsWith('sb-') || keys.includes(k))
-    .forEach(k => localStorage.removeItem(k))
+    .filter(key => key.startsWith('sb-') || keys.includes(key))
+    .forEach(key => localStorage.removeItem(key))
 }

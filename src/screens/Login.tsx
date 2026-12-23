@@ -1,5 +1,6 @@
 import { Navigate, useNavigate } from 'react-router-dom'
 import { login, shopId } from '../data'
+import { fullSync } from '../sync'
 
 const homePage = () =>
   localStorage.getItem('role') === 'staff' ? '/bill/new' : '/summary'
@@ -15,6 +16,7 @@ export default function Login() {
         const f = new FormData(e.currentTarget)
         try {
           await login(String(f.get('email')), String(f.get('password')))
+          fullSync().catch(error => console.error('[sync] full sync failed:', error))
           navigate(homePage(), { replace: true })
         } catch (err) {
           alert((err as Error).message)
