@@ -14,6 +14,7 @@ export default function NewBill() {
   const items = useLiveQuery(() => db.items.filter(i => i.shop_id === shopId()).toArray(), []) ?? []
   const customers = useLiveQuery(() => db.customers.filter(c => c.shop_id === shopId()).toArray(), []) ?? []
   const [rows, setRows] = useState<Row[]>([newRow()])
+  const [search, setSearch] = useState('')
   const [discount, setDiscount] = useState('')
   const [mode, setMode] = useState<Bill['payment_mode']>('cash')
   const [choice, setChoice] = useState('') // '', 'new' or a customer id
@@ -23,6 +24,9 @@ export default function NewBill() {
 
   const find = (id: string): Item | undefined => items.find(i => i.id === id)
   const amount = (r: Row) => Math.round((find(r.itemId)?.price_paise ?? 0) * (Number(r.qty) || 0))
+
+  const query = search.trim().toLowerCase()
+  const quickPicks = items.filter(i => query ? i.name.toLowerCase().includes(query) : i.favourite)
 
   const filled = rows.filter(r => r.itemId !== '')
   const subtotal = filled.reduce((sum, r) => sum + amount(r), 0)
@@ -37,11 +41,14 @@ export default function NewBill() {
   const update = (key: string, change: Partial<Row>) =>
     setRows(rs => rs.map(r => r.key === key ? { ...r, ...change } : r))
 
-  const addFavourite = (itemId: string) => setRows(rs => {
-    const same = rs.find(r => r.itemId === itemId)
-    if (same) return rs.map(r => r === same ? { ...r, qty: String(Number(r.qty) + 1) } : r)
-    return [...rs.filter(r => r.itemId !== ''), newRow(itemId)]
-  })
+  const addItem = (itemId: string) => {
+    setRows(rs => {
+      const same = rs.find(r => r.itemId === itemId)
+      if (same) return rs.map(r => r === same ? { ...r, qty: String(Number(r.qty) + 1) } : r)
+      return [...rs.filter(r => r.itemId !== ''), newRow(itemId)]
+    })
+    setSearch('')
+  }
 
   async function save() {
     const isNew = mode === 'credit' && choice === 'new'
@@ -91,13 +98,17 @@ export default function NewBill() {
     <section>
       <h2>New bill</h2>
 
+      <input type="search" aria-label="Search items" placeholder="Search items"
+        value={search} onChange={e => setSearch(e.target.value)} />
+
       <div className="grid">
-        {items.filter(i => i.favourite).map(i => (
-          <button type="button" key={i.id} onClick={() => addFavourite(i.id)}>{i.name}</button>
+        {quickPicks.map(i => (
+          <button type="button" key={i.id} onClick={() => addItem(i.id)}>{i.name}</button>
         ))}
       </div>
 
       {items.length === 0 && <p>No items yet. Add them on the Items screen.</p>}
+      {items.length > 0 && query && quickPicks.length === 0 && <p>No matching items.</p>}
 
       <div className="sheet">
         <table>

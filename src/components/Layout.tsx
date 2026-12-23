@@ -1,15 +1,9 @@
-import { useEffect } from 'react'
 import { NavLink, Navigate, Outlet } from 'react-router-dom'
 import { shopId } from '../data'
-import { seedItems } from '../seed'
 import Header from './Header'
 import '../App.css'
 
 export default function Layout() {
-  useEffect(() => {
-    if (import.meta.env.DEV) seedItems().catch(console.error)
-  }, [])
-
   if (!shopId()) return <Navigate to="/login" replace />
   const isOwner = localStorage.getItem('role') === 'owner'
 

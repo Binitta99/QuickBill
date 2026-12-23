@@ -1,0 +1,65 @@
+import { useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../db'
+import { shopId } from '../data'
+
+export default function Customers() {
+  const customers = useLiveQuery(() => db.customers.filter(c => c.shop_id === shopId()).toArray(), []) ?? []
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [search, setSearch] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const query = search.trim().toLowerCase()
+  const shown = customers
+    .filter(c => c.name.toLowerCase().includes(query) || (c.phone ?? '').includes(query))
+    .sort((a, b) => a.name.localeCompare(b.name))
+
+  async function add(e: { preventDefault(): void }) {
+    e.preventDefault()
+    if (!name.trim()) return alert('Enter a name.')
+    if (phone && phone.length !== 10) return alert('Enter a 10-digit phone number.')
+    if (phone && customers.some(c => c.phone === phone)) return alert('This phone number already exists.')
+
+    setSaving(true)
+    try {
+      await db.customers.add({
+        id: crypto.randomUUID(),
+        shop_id: shopId(),
+        name: name.trim(),
+        phone: phone || null,
+        created_at: new Date().toISOString(),
+        not_synced: 1,
+      })
+      setName('')
+      setPhone('')
+    } catch (err) {
+      alert((err as Error).message)
+    }
+    setSaving(false)
+  }
+
+  return (
+    <section>
+      <h2>Customers</h2>
+
+      <form onSubmit={add}>
+        <input aria-label="Customer name" placeholder="Name" required
+          value={name} onChange={e => setName(e.target.value)} />{' '}
+        <input type="tel" inputMode="numeric" aria-label="Phone number" placeholder="Phone (optional)"
+          value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} />{' '}
+        <button disabled={saving}>Add customer</button>
+      </form>
+
+      <p>
+        <input type="search" aria-label="Search customers" placeholder="Search by name or phone"
+          value={search} onChange={e => setSearch(e.target.value)} />
+      </p>
+
+      {shown.length === 0 && <p>No customers found.</p>}
+      <ul>
+        {shown.map(c => <li key={c.id}>{c.name} {c.phone}</li>)}
+      </ul>
+    </section>
+  )
+}
