@@ -23,7 +23,8 @@ export default function Items() {
       price_paise,
       unit: form.unit.trim() || 'piece',
       favourite: form.favourite,
-      dirty: 1,
+      available_qty: editing?.available_qty ?? 0,
+      not_synced: 1,
     })
     setForm(blank)
     setEditing(null)
