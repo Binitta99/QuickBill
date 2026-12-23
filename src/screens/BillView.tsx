@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useParams, Link } from 'react-router-dom'
 import { db } from '../db'
+import UpiQr from '../components/UpiQr'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
 
@@ -14,7 +15,7 @@ export default function BillView() {
 
   if (!data) return <p>Loading…</p>
   const { bill, customer } = data
-  if (!bill) return <p>Bill not found.</p>
+  if (!bill) return <p>Bill not found. <Link to="/bill/new">New bill</Link></p>
 
   const shop = localStorage.getItem('shopName') || 'QuickBill'
   const date = new Date(bill.created_at).toLocaleString('en-IN')
@@ -68,6 +69,7 @@ export default function BillView() {
       <p>Discount: {rupees(bill.discount_paise)}</p>
       <p><strong>Grand total: {rupees(bill.total_paise)}</strong></p>
       <p>Payment: {mode}</p>
+      {bill.payment_mode === 'upi' && <UpiQr paise={bill.total_paise} />}
 
       <p className="no-print">
         <button type="button" onClick={() => window.print()}>Print / Save PDF</button>{' '}

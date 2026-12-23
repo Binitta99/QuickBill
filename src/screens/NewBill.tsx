@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
 import { db, type Item, type Bill } from '../db'
 import { shopId } from '../data'
+import UpiQr from '../components/UpiQr'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
 type Row = { key: string; itemId: string; qty: string }
@@ -229,6 +230,8 @@ export default function NewBill() {
           : !customerOk ? 'For credit, choose a customer or enter a name and 10-digit phone.'
           : 'Check the item quantities.'}
       </p>
+
+      {mode === 'upi' && total > 0 && <UpiQr key={total} paise={total} />}
 
       <button type="button" className="primary" disabled={!valid || saving} onClick={save}>Save bill</button>
     </section>
