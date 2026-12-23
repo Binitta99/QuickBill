@@ -7,7 +7,6 @@ import Items from './screens/Items'
 import Customers from './screens/Customers'
 import Ledger from './screens/Ledger'
 import Summary from './screens/Summary'
-import Inventory from './screens/Inventory'
 import { useAutoSync } from './useAutoSync'
 import './App.css'
 
@@ -17,7 +16,7 @@ const OwnerOnly = ({ children }: { children: React.ReactNode }) =>
     : <Navigate to="/bill/new" replace />
 
 export default function App() {
-  useAutoSync()   // watches dirty rows, pushes to Supabase whenever online
+  useAutoSync()
 
   return (
     <BrowserRouter>
@@ -30,7 +29,6 @@ export default function App() {
           <Route path="/ledger"    element={<Ledger />} />
           <Route path="/summary"   element={<Summary />} />
           <Route path="/items"     element={<OwnerOnly><Items /></OwnerOnly>} />
-          <Route path="/inventory" element={<OwnerOnly><Inventory /></OwnerOnly>} />
           <Route path="*"          element={<Navigate to="/bill/new" replace />} />
         </Route>
       </Routes>

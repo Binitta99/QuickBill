@@ -12,8 +12,7 @@ const staffLinks = [
 
 const ownerLinks = [
   ...staffLinks,
-  { to: '/items',      icon: '📦', label: 'Items' },
-  { to: '/inventory',  icon: '🏪', label: 'Stock' },
+  { to: '/items', icon: '📦', label: 'Items' },
 ]
 
 export default function Layout() {

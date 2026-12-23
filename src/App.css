@@ -62,3 +62,88 @@ main:not(.login) {
   .app-shell { display: block; }
   main:not(.login) { margin: 0; padding: 0; }
 }
+
+/* ── Items page ── */
+.items-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.items-table th {
+  text-align: left;
+  padding: 10px 12px;
+  background: #f0f9ff;
+  color: #0c4a6e;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid #ccc;
+}
+.items-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #e5e7eb;
+}
+.items-table tr:last-child td { border-bottom: none; }
+.items-table tr:hover td { background: #f8fafc; }
+
+/* Add items form table */
+.items-add-table { display: flex; flex-direction: column; gap: 6px; }
+.items-add-header {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 40px 36px;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0 2px;
+}
+.items-add-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 40px 36px;
+  gap: 6px;
+  align-items: center;
+}
+.items-add-row input,
+.items-add-row select {
+  margin-bottom: 0;
+  padding: 8px 10px;
+  min-height: 40px;
+  font-size: 0.9rem;
+}
+
+/* Modal */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 16px;
+}
+.modal-box {
+  background: #fff;
+  border-radius: 16px;
+  padding: 24px;
+  width: 100%;
+  max-width: 480px;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+}
+.modal-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.modal-label input,
+.modal-label select {
+  margin-bottom: 0;
+}
