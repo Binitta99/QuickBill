@@ -3,22 +3,33 @@ import { shopId } from '../data'
 import Header from './Header'
 import '../App.css'
 
+const links = [
+  { to: '/bill/new', icon: '🧾', label: 'Bill' },
+  { to: '/customers', icon: '👥', label: 'Customers' },
+  { to: '/ledger', icon: '📒', label: 'Ledger' },
+  { to: '/summary', icon: '📊', label: 'Summary' },
+]
+
 export default function Layout() {
   if (!shopId()) return <Navigate to="/login" replace />
-  const isOwner = localStorage.getItem('role') === 'owner'
+
+  const shown = localStorage.getItem('role') === 'owner'
+    ? [...links, { to: '/items', icon: '📦', label: 'Items' }]
+    : links
 
   return (
     <>
+      <nav className="side-nav" aria-label="Main">
+        {shown.map(l => (
+          <NavLink key={l.to} to={l.to}>
+            <span aria-hidden="true">{l.icon}</span>{l.label}
+          </NavLink>
+        ))}
+      </nav>
       <main>
         <Header />
         <Outlet />
       </main>
-      <nav className="bottom-nav" aria-label="Main">
-        <NavLink to="/bill/new">Bill</NavLink>
-        {isOwner && <NavLink to="/items">Items</NavLink>}
-        <NavLink to="/ledger">Ledger</NavLink>
-        <NavLink to="/summary">Summary</NavLink>
-      </nav>
     </>
   )
 }

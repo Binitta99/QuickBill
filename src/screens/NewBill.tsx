@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
 import { db, type Item, type Bill } from '../db'
@@ -21,6 +21,9 @@ export default function NewBill() {
   const [custName, setCustName] = useState('')
   const [phone, setPhone] = useState('')
   const [saving, setSaving] = useState(false)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const addRowRef = useRef<HTMLButtonElement>(null)
+  const focusRow = useRef('') // key of the row whose item list should get focus
 
   const find = (id: string): Item | undefined => items.find(i => i.id === id)
   const amount = (r: Row) => Math.round((find(r.itemId)?.price_paise ?? 0) * (Number(r.qty) || 0))
@@ -48,6 +51,19 @@ export default function NewBill() {
       return [...rs.filter(r => r.itemId !== ''), newRow(itemId)]
     })
     setSearch('')
+    // the clicked search result may disappear, so keep focus on the search box
+    if (query) searchRef.current?.focus()
+  }
+
+  const addRow = () => {
+    const row = newRow()
+    focusRow.current = row.key
+    setRows(rs => [...rs, row])
+  }
+
+  const removeRow = (key: string) => {
+    setRows(rs => rs.filter(r => r.key !== key))
+    addRowRef.current?.focus()
   }
 
   async function save() {
@@ -98,7 +114,7 @@ export default function NewBill() {
     <section>
       <h2>New bill</h2>
 
-      <input type="search" aria-label="Search items" placeholder="Search items"
+      <input ref={searchRef} type="search" aria-label="Search items" placeholder="Search items"
         value={search} onChange={e => setSearch(e.target.value)} />
 
       <div className="grid">
@@ -126,6 +142,9 @@ export default function NewBill() {
                   <td>{index + 1}</td>
                   <td>
                     <select value={r.itemId} aria-label={`Item, row ${index + 1}`}
+                      ref={el => {
+                        if (el && focusRow.current === r.key) { el.focus(); focusRow.current = '' }
+                      }}
                       onChange={e => update(r.key, { itemId: e.target.value })}>
                       <option value="">Select item</option>
                       {items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
@@ -141,8 +160,9 @@ export default function NewBill() {
                   <td>{item ? rupees(item.price_paise) : ''}</td>
                   <td>{item ? rupees(amount(r)) : ''}</td>
                   <td>
-                    <button type="button" aria-label={`Remove row ${index + 1}`}
-                      onClick={() => setRows(rs => rs.filter(x => x.key !== r.key))}>✕</button>
+                    <button type="button"
+                      aria-label={item ? `Remove ${item.name}, row ${index + 1}` : `Remove row ${index + 1}`}
+                      onClick={() => removeRow(r.key)}>✕</button>
                   </td>
                 </tr>
               )
@@ -151,13 +171,15 @@ export default function NewBill() {
         </table>
       </div>
 
-      <button type="button" onClick={() => setRows(rs => [...rs, newRow()])}>+ Add item</button>
+      <button ref={addRowRef} type="button" onClick={addRow}>+ Add item</button>
 
       <p>
         <label>Discount (₹) <input type="number" min="0" step="0.01" value={discount}
           onChange={e => setDiscount(e.target.value)} /></label>
       </p>
-      <p><strong>Grand total: {rupees(total)}</strong></p>
+      <p>Price before discount: {rupees(subtotal)}</p>
+      <p>Discount: − {rupees(discountPaise)}</p>
+      <p><strong>Final price: {rupees(total)}</strong></p>
 
       <fieldset className="pay">
         <legend>Payment mode</legend>
@@ -201,13 +223,12 @@ export default function NewBill() {
         </>
       )}
 
-      {!valid && (
-        <p role="status">
-          {filled.length === 0 ? 'Select an item.'
-            : !customerOk ? 'For credit, choose a customer or enter a name and 10-digit phone.'
-            : 'Check the item quantities.'}
-        </p>
-      )}
+      <p role="status">
+        {valid ? ''
+          : filled.length === 0 ? 'Select an item.'
+          : !customerOk ? 'For credit, choose a customer or enter a name and 10-digit phone.'
+          : 'Check the item quantities.'}
+      </p>
 
       <button type="button" className="primary" disabled={!valid || saving} onClick={save}>Save bill</button>
     </section>
