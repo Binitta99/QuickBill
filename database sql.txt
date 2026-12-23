@@ -1,0 +1,188 @@
+-- QuickBill schema. Run once in the Supabase SQL Editor of a new project.
+
+-- TABLES
+create table shops (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  address text,
+  phone text,
+  upi_id text,
+  created_at timestamptz not null default now()
+);
+
+create table shop_members (
+  shop_id uuid not null references shops(id),
+  user_id uuid not null references auth.users(id),
+  role text not null check (role in ('owner','staff')),
+  created_at timestamptz not null default now(),
+  primary key (shop_id, user_id)
+);
+
+create table items (
+  id uuid primary key,
+  shop_id uuid not null references shops(id),
+  name text not null,
+  price_paise integer not null check (price_paise >= 0),  -- price per unit
+  unit text not null,                                     -- kg, litre, piece
+  favourite boolean not null default false,
+  available_qty numeric not null default 0,               -- decimals allowed (0.7 kg)
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table customers (
+  id uuid primary key,
+  shop_id uuid not null references shops(id),
+  name text not null,
+  phone text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (id, shop_id)
+);
+
+create table bills (
+  id uuid primary key,
+  shop_id uuid not null references shops(id),
+  customer_id uuid,
+  lines jsonb not null,  -- [{item_id, name, unit, price_paise, quantity}]
+  discount_paise integer not null default 0 check (discount_paise >= 0),
+  total_paise integer not null check (total_paise >= 0),
+  payment_mode text not null check (payment_mode in ('cash','upi','credit')),
+  created_by uuid not null default auth.uid(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  foreign key (customer_id, shop_id) references customers(id, shop_id),
+  check (payment_mode <> 'credit' or customer_id is not null)
+);
+
+create table payments (
+  id uuid primary key,
+  shop_id uuid not null references shops(id),
+  customer_id uuid not null,
+  amount_paise integer not null check (amount_paise > 0),
+  mode text not null check (mode in ('cash','upi')),
+  created_by uuid not null default auth.uid(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  foreign key (customer_id, shop_id) references customers(id, shop_id)
+);
+
+create table applied_requests (
+  id uuid primary key,
+  shop_id uuid not null references shops(id),
+  created_at timestamptz not null default now()
+);
+
+-- SERVER TIMESTAMP
+create function set_updated_at() returns trigger language plpgsql as $$
+begin
+  new.updated_at = now();
+  return new;
+end $$;
+
+create trigger t before insert or update on items
+  for each row execute function set_updated_at();
+create trigger t before insert or update on customers
+  for each row execute function set_updated_at();
+create trigger t before insert or update on bills
+  for each row execute function set_updated_at();
+create trigger t before insert or update on payments
+  for each row execute function set_updated_at();
+
+-- REDUCE STOCK ON A NEW BILL
+create function reduce_stock() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  update items i set available_qty = i.available_qty - s.qty
+  from (
+    select (l->>'item_id')::uuid as item_id,
+           sum((l->>'quantity')::numeric) as qty
+    from jsonb_array_elements(new.lines) l
+    group by 1
+  ) s
+  where i.id = s.item_id and i.shop_id = new.shop_id;
+  return new;
+end $$;
+
+create trigger reduce_stock after insert on bills
+  for each row execute function reduce_stock();
+
+-- SECURITY
+create function is_member(p_shop uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from shop_members
+                 where shop_id = p_shop and user_id = auth.uid());
+$$;
+
+alter table shops enable row level security;
+alter table shop_members enable row level security;
+alter table items enable row level security;
+alter table customers enable row level security;
+alter table bills enable row level security;
+alter table payments enable row level security;
+alter table applied_requests enable row level security;
+
+create policy p on shops for select to authenticated using (is_member(id));
+create policy p on shop_members for select to authenticated using (is_member(shop_id));
+create policy p on items to authenticated
+  using (is_member(shop_id)) with check (is_member(shop_id));
+create policy p on customers to authenticated
+  using (is_member(shop_id)) with check (is_member(shop_id));
+create policy r on bills for select to authenticated using (is_member(shop_id));
+create policy w on bills for insert to authenticated with check (is_member(shop_id));
+create policy r on payments for select to authenticated using (is_member(shop_id));
+create policy w on payments for insert to authenticated with check (is_member(shop_id));
+
+revoke all on shops, shop_members, items, customers, bills, payments,
+  applied_requests from anon, authenticated;
+grant select on shops, shop_members, items, customers, bills, payments to authenticated;
+grant insert, update on customers to authenticated;
+grant insert on bills, payments to authenticated;
+-- phones cannot write available_qty
+grant insert (id, shop_id, name, price_paise, unit, favourite, created_at),
+      update (id, shop_id, name, price_paise, unit, favourite, created_at)
+  on items to authenticated;
+
+-- ADD OR REMOVE STOCK, ONLY ONCE PER REQUEST
+create function apply_stock_change(p_id uuid, p_item_id uuid, p_quantity numeric)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_shop uuid;
+begin
+  select shop_id into v_shop from items where id = p_item_id;
+  if v_shop is null or not is_member(v_shop) then
+    raise exception 'Item not found or not allowed';
+  end if;
+
+  insert into applied_requests (id, shop_id) values (p_id, v_shop)
+  on conflict (id) do nothing;
+  if not found then return; end if;
+
+  update items set available_qty = available_qty + p_quantity where id = p_item_id;
+end $$;
+
+revoke execute on function apply_stock_change from public, anon;
+grant execute on function apply_stock_change to authenticated;
+
+
+
+
+
+insert into shop_members (shop_id, user_id, role)
+select s.id, v.user_id::uuid, v.role
+from shops s,
+     (values
+       ('7f1c156a-756b-437a-94b4-f76ea4f1c92d', 'owner'), 
+       ('77e4e8f9-7d76-4170-b76e-3ba987443aac', 'staff')   
+     ) as v(user_id, role)
+where s.name = 'Shopify'
+on conflict (shop_id, user_id) do update set role = excluded.role;
+
+update auth.users
+set raw_user_meta_data = raw_user_meta_data || jsonb_build_object('name',
+    case email when 'raphael@gmail.com' then 'Raphael' else 'Binitta' end)
+where email in ('raphael@gmail.com', 'binitta@gmail.com');
+
+select s.name as shop, u.email, u.raw_user_meta_data->>'name' as name, m.role
+from shop_members m
+join shops s on s.id = m.shop_id
+join auth.users u on u.id = m.user_id;

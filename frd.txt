@@ -1,0 +1,60 @@
+# Project: QuickBill (Team A)
+Offline-first PWA for shop billing (POS) and a daily credit ledger.
+A shopkeeper bills customers, records "pay later" credit and checks
+today's sales without reliable internet.
+
+## A. Team-specific requirements (must have)
+1. Item master: name, price, unit, quick-pick favourites grid
+2. New bill: add items by tap or search, quantity, discount, total,
+   payment mode Cash / UPI / Credit
+3. Bill output: print-friendly view (window.print), PDF, share via Web Share
+4. Customer ledger: credit balance per customer, record a payment, full history
+5. Daily summary: sales total, Cash/UPI/Credit split, top 5 items
+6. Badging API: app icon badge shows the count of bills pending sync
+7. Two devices on one shop account: bills merge without duplicates
+   (client-generated UUIDs)
+
+## B. Common requirements (all teams)
+- Offline-first: every create/edit saves to IndexedDB first and syncs later
+- Visible "Pending sync" count
+- Conflict rule implemented and documented
+- At least 2 app shortcuts in the manifest (e.g. "New bill")
+- Manifest screenshots and description (richer install dialog)
+- At least one device API used for a real feature
+- Feature detection and fallback for every device API (including iOS Safari)
+- Request persistent storage (navigator.storage.persist()); show usage in Settings
+- Accessibility: full keyboard path through the main flow,
+  screen-reader labels on icon buttons
+- Manifest, service worker, installable, offline support, push
+  notifications, update prompt, Lighthouse check
+- Clean mobile UI
+
+## C. Stretch
+- UPI payment QR on the bill
+- WhatsApp payment reminder link
+- CSV export for the accountant
+
+## D. Our team's additions (not in the brief)
+- Login with Supabase Auth; roles: owner and staff
+- Inventory: show stock; owner can restock and correct it
+- Only owner can add or edit items
+
+## E. Tech and data rules
+- React, Vite, vite-plugin-pwa, Dexie, Supabase, Vercel (free tier, HTTPS)
+- Supabase tables already exist: shops, shop_members, items, customers,
+  bills, payments, applied_requests. Do not recreate them.
+- Money in integer paise; quantity in the item's unit (700 g = 0.7 kg)
+- Bills and payments are insert-only:
+  upsert with ignoreDuplicates: true
+- Never upload available_qty, updated_at or synced
+- Stock changes go through an outbox and rpc apply_stock_change;
+  sales reduce stock by database trigger
+- Sync order: items and customers, then bills, payments, stock changes
+- Conflict rule: last write wins for item and customer edits
+- Never use the Supabase service_role key in the app
+
+## F. Deliverables (Thu 24 Dec, 13:00)
+- Live HTTPS URL, Git repo, README (architecture, sync, conflict rule),
+  Lighthouse screenshot
+- 2-minute demo recording: bill 3 customers in airplane mode on two
+  phones, reconnect, show ledgers and daily summary match
