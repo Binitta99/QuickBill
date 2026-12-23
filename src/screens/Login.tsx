@@ -30,6 +30,11 @@ export default function Login() {
         <p className="muted">Sign in to your shop</p>
         <input name="email" type="email" placeholder="Email" aria-label="Email" required />
         <input name="password" type="password" placeholder="Password" aria-label="Password" required />
+        {signInError && (
+          <p role="alert" style={{ color: '#c0392b', margin: '0 0 10px' }}>
+            {signInError}
+          </p>
+        )}
         <button className="primary">Sign in</button>
       </form>
       {signedIn && (
@@ -41,19 +46,6 @@ export default function Login() {
             <button type="button" className="primary" autoFocus
               onClick={() => navigate(homePage(), { replace: true })}>
               Continue
-            </button>
-          </div>
-        </div>
-      )}
-      {signInError && (
-        <div className="modal-backdrop" role="alertdialog" aria-modal="true"
-          aria-labelledby="signin-error-title" aria-describedby="signin-error-message">
-          <div className="modal-box">
-            <h2 id="signin-error-title">Sign-in failed</h2>
-            <p id="signin-error-message">{signInError}</p>
-            <button type="button" className="primary" autoFocus
-              onClick={() => setSignInError('')}>
-              OK
             </button>
           </div>
         </div>
