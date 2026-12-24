@@ -7,6 +7,7 @@ import Items from './screens/Items'
 import Customers from './screens/Customers'
 import Ledger from './screens/Ledger'
 import Summary from './screens/Summary'
+import Settings from './screens/Settings'
 import { useAutoSync } from './useAutoSync'
 import './App.css'
 
@@ -29,6 +30,7 @@ export default function App() {
           <Route path="/ledger"    element={<Ledger />} />
           <Route path="/summary"   element={<Summary />} />
           <Route path="/items"     element={<OwnerOnly><Items /></OwnerOnly>} />
+          <Route path="/settings"  element={<OwnerOnly><Settings /></OwnerOnly>} />
           <Route path="*"          element={<Navigate to="/bill/new" replace />} />
         </Route>
       </Routes>

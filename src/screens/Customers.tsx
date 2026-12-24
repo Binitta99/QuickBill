@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
 import { shopId } from '../data'
+import { whatsappReminderUrl } from '../whatsapp'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
 
@@ -75,16 +76,37 @@ export default function Customers() {
         <div className="sheet">
           <table>
             <thead>
-              <tr><th>Name</th><th>Phone no</th><th>Pending amount</th></tr>
+              <tr><th>Name</th><th>Phone no</th><th>Pending amount</th><th>Reminder</th></tr>
             </thead>
             <tbody>
-              {shown.map(c => (
-                <tr key={c.id}>
-                  <td>{c.name}</td>
-                  <td>{c.phone ?? '—'}</td>
-                  <td>{dues ? rupees(pending(c.id)) : '…'}</td>
-                </tr>
-              ))}
+              {shown.map(c => {
+                const bal = pending(c.id)
+                return (
+                  <tr key={c.id}>
+                    <td>{c.name}</td>
+                    <td>{c.phone ?? '—'}</td>
+                    <td>{dues ? rupees(bal) : '…'}</td>
+                    <td>
+                      {c.phone && bal > 0 ? (
+                        <a
+                          href={whatsappReminderUrl(c.phone, c.name, bal)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Send WhatsApp reminder to ${c.name}`}
+                          style={{
+                            display: 'inline-flex', alignItems: 'center', gap: 4,
+                            background: '#25D366', color: '#fff', borderRadius: 6,
+                            padding: '4px 10px', textDecoration: 'none',
+                            fontWeight: 600, fontSize: '0.8rem', whiteSpace: 'nowrap',
+                          }}
+                        >
+                          💬 Remind
+                        </a>
+                      ) : '—'}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>

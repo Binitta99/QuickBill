@@ -8,9 +8,9 @@ const homePage = () =>
 
 export default function Login() {
   const navigate = useNavigate()
-  const [signedIn, setSignedIn] = useState(false)
+  const [loading, setLoading] = useState(false)
   const [signInError, setSignInError] = useState('')
-  if (shopId() && !signedIn) return <Navigate to={homePage()} replace />
+  if (shopId() && !loading) return <Navigate to={homePage()} replace />
 
   return (
     <main className="login">
@@ -42,17 +42,19 @@ export default function Login() {
 
         <section className="login-form-panel" aria-labelledby="login-title">
           <form className="login-card" onSubmit={async e => {
-        e.preventDefault()
-        const f = new FormData(e.currentTarget)
-        setSignInError('')
-        try {
-          await login(String(f.get('email')), String(f.get('password')))
-          fullSync().catch(error => console.error('[sync] full sync failed:', error))
-          setSignedIn(true)
-        } catch (err) {
-          setSignInError((err as Error).message)
-        }
-      }}>
+            e.preventDefault()
+            const f = new FormData(e.currentTarget)
+            setSignInError('')
+            try {
+              await login(String(f.get('email')), String(f.get('password')))
+              setLoading(true)
+              fullSync()
+                .catch(err => console.error('[sync] full sync failed:', err))
+                .finally(() => navigate(homePage(), { replace: true }))
+            } catch (err) {
+              setSignInError((err as Error).message)
+            }
+          }}>
             <div className="login-heading">
               <span className="login-eyebrow">WELCOME BACK</span>
               <h2 id="login-title">Sign in to your shop</h2>
@@ -69,23 +71,31 @@ export default function Login() {
             {signInError && (
               <p className="login-error" role="alert">{signInError}</p>
             )}
-            <button className="primary login-submit">Sign in <span aria-hidden="true">→</span></button>
+            <button className="primary login-submit" disabled={loading}>
+              Sign in <span aria-hidden="true">→</span>
+            </button>
             <p className="login-secure"><span aria-hidden="true">●</span> Your shop data is private and secure</p>
           </form>
           <p className="login-copyright">QuickBill <span aria-hidden="true">·</span> Built for the everyday</p>
         </section>
       </div>
-      {signedIn && (
-        <div className="modal-backdrop" role="alertdialog" aria-modal="true"
-          aria-labelledby="signin-success-title" aria-describedby="signin-success-message">
-          <div className="modal-box">
-            <h2 id="signin-success-title">Sign-in successful</h2>
-            <p id="signin-success-message">You’re signed in to your shop.</p>
-            <button type="button" className="primary" autoFocus
-              onClick={() => navigate(homePage(), { replace: true })}>
-              Continue
-            </button>
-          </div>
+
+      {/* Full-screen loading overlay — shown while syncing after login */}
+      {loading && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed', inset: 0,
+            background: 'rgba(255,255,255,0.95)',
+            display: 'flex', flexDirection: 'column',
+            alignItems: 'center', justifyContent: 'center',
+            gap: 12, zIndex: 999,
+          }}
+        >
+          <div style={{ fontSize: '2.5rem' }}>⏳</div>
+          <p style={{ fontWeight: 700, fontSize: '1.2rem', margin: 0 }}>Signing in…</p>
+          <p style={{ color: 'var(--muted)', margin: 0, fontSize: '0.9rem' }}>Syncing your shop data</p>
         </div>
       )}
     </main>

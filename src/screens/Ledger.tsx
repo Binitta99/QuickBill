@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
 import { db } from '../db'
 import { shopId } from '../data'
+import { whatsappReminderUrl } from '../whatsapp'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
 
@@ -79,6 +80,23 @@ export default function Ledger() {
       {customer && (
         <>
           <p><strong>Balance: {rupees(balance(customer.id))}</strong> {customer.phone}</p>
+
+          {balance(customer.id) > 0 && customer.phone && (
+            <a
+              href={whatsappReminderUrl(customer.phone, customer.name, balance(customer.id))}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Send WhatsApp payment reminder to ${customer.name}`}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: 6,
+                background: '#25D366', color: '#fff', borderRadius: 8,
+                padding: '8px 16px', textDecoration: 'none', fontWeight: 600,
+                fontSize: '0.9rem', marginBottom: 12,
+              }}
+            >
+              <span aria-hidden="true">💬</span> Send WhatsApp reminder
+            </a>
+          )}
 
           {balance(customer.id) > 0 && (
             <form onSubmit={pay}>
