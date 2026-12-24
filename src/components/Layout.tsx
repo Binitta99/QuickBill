@@ -14,6 +14,7 @@ const staffLinks = [
 const ownerLinks = [
   ...staffLinks,
   { to: '/items',    icon: '📦', label: 'Items' },
+  { to: '/staff',    icon: '👥', label: 'Staff' },
   { to: '/settings', icon: '⚙️',  label: 'Settings' },
 ]
 

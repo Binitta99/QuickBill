@@ -140,7 +140,7 @@ export default function Settings() {
       </div>
 
       {/* ── Storage info ── */}
-      {/*<StorageInfo />*/}
+      <StorageInfo />
     </section>
   )
 }

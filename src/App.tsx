@@ -8,6 +8,8 @@ import Customers from './screens/Customers'
 import Ledger from './screens/Ledger'
 import Summary from './screens/Summary'
 import Settings from './screens/Settings'
+import Staff from './screens/Staff'
+import ResetPassword from './screens/ResetPassword'
 import { useAutoSync } from './useAutoSync'
 import './App.css'
 
@@ -23,6 +25,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         <Route element={<Layout />}>
           <Route path="/bill/new"  element={<NewBill />} />
           <Route path="/bill/:id"  element={<BillView />} />
@@ -31,6 +34,7 @@ export default function App() {
           <Route path="/summary"   element={<Summary />} />
           <Route path="/items"     element={<OwnerOnly><Items /></OwnerOnly>} />
           <Route path="/settings"  element={<OwnerOnly><Settings /></OwnerOnly>} />
+          <Route path="/staff"     element={<OwnerOnly><Staff /></OwnerOnly>} />
           <Route path="*"          element={<Navigate to="/bill/new" replace />} />
         </Route>
       </Routes>

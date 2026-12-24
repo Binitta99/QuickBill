@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { login, shopId } from '../data'
 import { fullSync } from '../sync'
+import { supabase } from '../data'
 
 const homePage = () =>
   localStorage.getItem('role') === 'staff' ? '/bill/new' : '/summary'
@@ -10,7 +11,28 @@ export default function Login() {
   const navigate = useNavigate()
   const [loading, setLoading] = useState(false)
   const [signInError, setSignInError] = useState('')
+
+  // Forgot password state
+  const [showForgot, setShowForgot] = useState(false)
+  const [forgotEmail, setForgotEmail] = useState('')
+  const [forgotSending, setForgotSending] = useState(false)
+  const [forgotDone, setForgotDone] = useState(false)
+  const [forgotError, setForgotError] = useState('')
+
   if (shopId() && !loading) return <Navigate to={homePage()} replace />
+
+  async function sendResetEmail(e: { preventDefault(): void }) {
+    e.preventDefault()
+    if (!forgotEmail.trim()) return
+    setForgotSending(true)
+    setForgotError('')
+    const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail.trim(), {
+      redirectTo: `${window.location.origin}/reset-password`,
+    })
+    setForgotSending(false)
+    if (error) { setForgotError(error.message); return }
+    setForgotDone(true)
+  }
 
   return (
     <main className="login">
@@ -74,6 +96,18 @@ export default function Login() {
             <button className="primary login-submit" disabled={loading}>
               Sign in <span aria-hidden="true">→</span>
             </button>
+            <p style={{ textAlign: 'center', margin: '8px 0 0' }}>
+              <button
+                type="button"
+                onClick={() => { setShowForgot(true); setForgotDone(false); setForgotError('') }}
+                style={{
+                  background: 'none', border: 'none', color: 'var(--muted)',
+                  cursor: 'pointer', fontSize: '0.875rem', textDecoration: 'underline', padding: 0,
+                }}
+              >
+                Forgot password?
+              </button>
+            </p>
             <p className="login-secure"><span aria-hidden="true">●</span> Your shop data is private and secure</p>
           </form>
           <p className="login-copyright">QuickBill <span aria-hidden="true">·</span> Built for the everyday</p>
@@ -96,6 +130,57 @@ export default function Login() {
           <div style={{ fontSize: '2.5rem' }}>⏳</div>
           <p style={{ fontWeight: 700, fontSize: '1.2rem', margin: 0 }}>Signing in…</p>
           <p style={{ color: 'var(--muted)', margin: 0, fontSize: '0.9rem' }}>Syncing your shop data</p>
+        </div>
+      )}
+
+      {/* Forgot password modal */}
+      {showForgot && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Reset password">
+          <div className="modal-box">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h3 style={{ margin: 0 }}>Reset password</h3>
+              <button type="button" aria-label="Close" onClick={() => setShowForgot(false)}
+                style={{ minHeight: 'auto', padding: '4px 10px' }}>✕</button>
+            </div>
+
+            {forgotDone ? (
+              <>
+                <p style={{ color: '#16a34a', fontWeight: 600 }}>✓ Reset link sent!</p>
+                <p style={{ color: 'var(--muted)', fontSize: '0.875rem' }}>
+                  Check <strong>{forgotEmail}</strong> for a password reset link.
+                  It may take a minute to arrive.
+                </p>
+                <button type="button" className="primary" onClick={() => setShowForgot(false)}>
+                  Done
+                </button>
+              </>
+            ) : (
+              <form onSubmit={sendResetEmail}>
+                <p style={{ color: 'var(--muted)', fontSize: '0.875rem', margin: '0 0 16px' }}>
+                  Enter your email address and we'll send you a link to reset your password.
+                </p>
+                <label className="modal-label">Email address
+                  <input
+                    type="email"
+                    placeholder="you@example.com"
+                    value={forgotEmail}
+                    onChange={e => setForgotEmail(e.target.value)}
+                    required
+                    autoFocus
+                  />
+                </label>
+                {forgotError && (
+                  <p style={{ color: '#c0392b', fontSize: '0.875rem', margin: '0 0 12px' }}>{forgotError}</p>
+                )}
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="button" onClick={() => setShowForgot(false)} style={{ flex: 1 }}>Cancel</button>
+                  <button type="submit" className="primary" disabled={forgotSending} style={{ flex: 2 }}>
+                    {forgotSending ? 'Sending…' : 'Send reset link'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         </div>
       )}
     </main>
