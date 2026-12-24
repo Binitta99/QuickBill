@@ -62,7 +62,7 @@ nav .active { background: #dbeafe; border-color: #1d4ed8; font-weight: 700; }
 .total { font-size: 2rem; font-weight: 700; text-align: right; }
 
 @media print {
-  header, nav, .noprint { display: none !important; }
+  header:not(.bill-print-header), nav, .noprint { display: none !important; }
   body { background: #fff; }
 }
 

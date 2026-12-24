@@ -77,75 +77,79 @@ main:not(.login) {
   background: #fff;
 }
 
+.bill-print {
+  display: block;
+  max-width: 760px;
+  margin: 0 auto 20px;
+  padding: 24px;
+  background: #fff;
+  color: #111;
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+}
+.bill-screen { display: none; }
+.bill-print-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  margin-bottom: 24px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #999;
+}
+.bill-owner, .bill-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.bill-brand {
+  align-items: flex-end;
+  text-align: right;
+}
+.bill-brand strong { font-size: 20px; }
+.bill-brand span:nth-child(2) { font-size: 14px; font-weight: 700; }
+.bill-print-table { width: 100%; border-collapse: collapse; }
+.bill-print-table th, .bill-print-table td {
+  padding: 8px;
+  border-bottom: 1px solid #bbb;
+  text-align: left;
+}
+.bill-print-table th:not(:first-child), .bill-print-table td:not(:first-child) {
+  text-align: right;
+}
+.bill-print-table thead th {
+  border-top: 1px solid #999;
+  border-bottom: 1px solid #999;
+  background: #f0f0f0;
+  color: #222;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.bill-print-table tfoot th { font-weight: 600; }
+.bill-print-table .bill-grand-total th,
+.bill-print-table .bill-grand-total td {
+  border-top: 1px solid #777;
+  font-size: 14px;
+  font-weight: 700;
+}
+.bill-print-footer {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 32px;
+  padding-top: 10px;
+  border-top: 1px solid #999;
+  color: #555;
+  font-size: 10px;
+}
+.bill-print .upi-qr { margin-top: 18px; }
+
 @page { size: A4; margin: 14mm; }
 
-.bill-print { display: none; }
-
 @media print {
-  .topbar, .side-nav, .no-print { display: none; }
+  .topbar, .side-nav, .no-print { display: none !important; }
   .app-shell { display: block; }
   main:not(.login) { margin: 0; padding: 0; }
-  .bill-print {
-    display: block;
-    color: #111;
-    font-family: Arial, sans-serif;
-    font-size: 12px;
-  }
-  .bill-print-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 24px;
-    margin-bottom: 24px;
-    padding-bottom: 14px;
-    border-bottom: 1px solid #999;
-  }
-  .bill-owner, .bill-brand {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-  .bill-brand {
-    align-items: flex-end;
-    text-align: right;
-  }
-  .bill-brand strong { font-size: 20px; }
-  .bill-brand span:nth-child(2) { font-size: 14px; font-weight: 700; }
-  .bill-print-table { width: 100%; border-collapse: collapse; }
-  .bill-print-table th, .bill-print-table td {
-    padding: 8px;
-    border-bottom: 1px solid #bbb;
-    text-align: left;
-  }
-  .bill-print-table th:not(:first-child), .bill-print-table td:not(:first-child) {
-    text-align: right;
-  }
-  .bill-print-table thead th {
-    border-top: 1px solid #999;
-    border-bottom: 1px solid #999;
-    background: #f0f0f0 !important;
-    color: #222 !important;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-  .bill-print-table tfoot th { font-weight: 600; }
-  .bill-print-table .bill-grand-total th,
-  .bill-print-table .bill-grand-total td {
-    border-top: 1px solid #777;
-    font-size: 14px;
-    font-weight: 700;
-  }
-  .bill-print-footer {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 32px;
-    padding-top: 10px;
-    border-top: 1px solid #999;
-    color: #555;
-    font-size: 10px;
-  }
-  .bill-print .upi-qr { margin-top: 18px; }
-  .bill-screen { display: none; }
+  .bill-print { max-width: none; margin: 0; padding: 0; }
 }
 
 /* ── Update banner ── */

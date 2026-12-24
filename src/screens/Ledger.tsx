@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { db } from '../db'
 import { shopId } from '../data'
 import { whatsappReminderUrl } from '../whatsapp'
+import UpiQr from '../components/UpiQr'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
 
@@ -30,6 +31,8 @@ export default function Ledger() {
     payments.filter(p => p.customer_id === id).reduce((s, p) => s + p.amount_paise, 0)
 
   const customer = customers.find(c => c.id === selected)
+  const paymentAmountPaise = Math.round(Number(amount) * 100)
+  const currentBalance = customer ? balance(customer.id) : 0
   const history = [
     ...bills.filter(b => b.customer_id === selected)
       .map(b => ({ id: b.id, at: b.created_at, paise: b.total_paise, billId: b.id, label: 'Credit bill' })),
@@ -99,17 +102,21 @@ export default function Ledger() {
           )}
 
           {balance(customer.id) > 0 && (
-            <form onSubmit={pay}>
-              <input type="number" min="0.01" step="0.01" inputMode="decimal" required
-                aria-label="Payment amount in rupees" placeholder="Amount ₹"
-                value={amount} onChange={e => setAmount(e.target.value)} />{' '}
-              <select aria-label="Payment mode" value={mode}
-                onChange={e => setMode(e.target.value as 'cash' | 'upi')}>
-                <option value="cash">Cash</option>
-                <option value="upi">UPI</option>
-              </select>{' '}
-              <button disabled={saving}>Record payment</button>
-            </form>
+            <>
+              <form onSubmit={pay}>
+                <input type="number" min="0.01" step="0.01" inputMode="decimal" required
+                  aria-label="Payment amount in rupees" placeholder="Amount ₹"
+                  value={amount} onChange={e => setAmount(e.target.value)} />{' '}
+                <select aria-label="Payment mode" value={mode}
+                  onChange={e => setMode(e.target.value as 'cash' | 'upi')}>
+                  <option value="cash">Cash</option>
+                  <option value="upi">UPI</option>
+                </select>{' '}
+                <button disabled={saving}>Record payment</button>
+              </form>
+              {mode === 'upi' && paymentAmountPaise > 0 && paymentAmountPaise <= currentBalance
+                && <UpiQr paise={paymentAmountPaise} />}
+            </>
           )}
 
           <h3>History</h3>

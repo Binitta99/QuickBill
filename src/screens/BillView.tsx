@@ -1,24 +1,54 @@
+import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useParams, Link } from 'react-router-dom'
 import { db } from '../db'
+import { shopId, supabase } from '../data'
 import UpiQr from '../components/UpiQr'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
 
 export default function BillView() {
   const { id = '' } = useParams()
+  const [shopPhone, setShopPhone] = useState(() => localStorage.getItem('shopPhone') || '')
   const data = useLiveQuery(async () => {
     const bill = await db.bills.get(id)
     const customer = bill?.customer_id ? await db.customers.get(bill.customer_id) : undefined
     return { bill, customer }
   }, [id])
 
+  useEffect(() => {
+    if (!navigator.onLine || !shopId()) return
+    let active = true
+
+    async function loadShopPhone() {
+      try {
+        const { data: shopData, error } = await supabase
+          .from('shops')
+          .select('phone')
+          .eq('id', shopId())
+          .single()
+        if (error) {
+          console.error('[bill] shop phone lookup failed:', error.message)
+          return
+        }
+        const phone = shopData.phone ?? ''
+        localStorage.setItem('shopPhone', phone)
+        if (active) setShopPhone(phone)
+      } catch (error) {
+        console.error('[bill] shop phone lookup failed:', error)
+      }
+    }
+
+    void loadShopPhone()
+
+    return () => { active = false }
+  }, [])
+
   if (!data) return <p>Loading…</p>
   const { bill, customer } = data
   if (!bill) return <p>Bill not found. <Link to="/bill/new">New bill</Link></p>
 
   const shop = localStorage.getItem('shopName') || 'QuickBill'
-  const shopPhone = localStorage.getItem('shopPhone') || ''
   const userName = localStorage.getItem('userName') || ''
   const role = localStorage.getItem('role')
   const date = new Date(bill.created_at)
@@ -27,7 +57,7 @@ export default function BillView() {
   const printedAt = new Date().toLocaleString('en-IN')
   const mode = bill.payment_mode === 'upi' ? 'UPI' : bill.payment_mode === 'cash' ? 'Cash' : 'Credit'
 
-  async function share() {
+  function share() {
     const text = [
       shop, date.toLocaleString('en-IN'),
       ...(customer ? [`Customer: ${customer.name}`] : []),
@@ -37,15 +67,7 @@ export default function BillView() {
       `Total: ${rupees(bill!.total_paise)} (${mode})`,
     ].join('\n')
 
-    try {
-      if (navigator.share) await navigator.share({ title: `${shop} bill`, text })
-      else {
-        await navigator.clipboard.writeText(text)
-        alert('Bill copied. Paste it into any app.')
-      }
-    } catch (err) {
-      if ((err as Error).name !== 'AbortError') window.prompt('Copy the bill:', text)
-    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer')
   }
 
   return (
@@ -124,7 +146,7 @@ export default function BillView() {
 
       <p className="no-print">
         <button type="button" onClick={() => window.print()}>Print / Save PDF</button>{' '}
-        <button type="button" onClick={share}>Share</button>{' '}
+        {/* <button type="button" onClick={share}>Share on WhatsApp</button>{' '} */}
         <Link to="/bill/new">New bill</Link>
       </p>
     </section>
