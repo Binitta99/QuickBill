@@ -67,7 +67,8 @@ export default function BillView() {
       `Total: ${rupees(bill!.total_paise)} (${mode})`,
     ].join('\n')
 
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer')
+    const to = customer?.phone ? `91${customer.phone}` : ''
+    window.open(`https://wa.me/${to}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer')
   }
 
   return (
@@ -146,7 +147,7 @@ export default function BillView() {
 
       <p className="no-print">
         <button type="button" onClick={() => window.print()}>Print / Save PDF</button>{' '}
-        {/* <button type="button" onClick={share}>Share on WhatsApp</button>{' '} */}
+        <button type="button" onClick={share}>Share on WhatsApp</button>{' '}
         <Link to="/bill/new">New bill</Link>
       </p>
     </section>
