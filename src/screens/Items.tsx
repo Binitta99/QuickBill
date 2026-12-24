@@ -1,0 +1,422 @@
+import { useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db, type Item } from '../db'
+import { shopId } from '../data'
+
+const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
+const units = ['kg', 'litre', 'piece', 'packet']
+const isOwner = () => localStorage.getItem('role') === 'owner'
+
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+type NewRow = {
+  key: string
+  name: string
+  price: string
+  unit: string
+  favourite: boolean
+}
+
+const blankRow = (): NewRow => ({
+  key: crypto.randomUUID(),
+  name: '',
+  price: '',
+  unit: 'kg',
+  favourite: false,
+})
+
+type EditState = {
+  item: Item
+  name: string
+  price: string
+  unit: string
+  favourite: boolean
+  stockQty: string
+  stockType: 'restock' | 'correction'
+}
+
+// ── Main component ────────────────────────────────────────────────────────────
+
+export default function Items() {
+  const items = useLiveQuery(
+    () => db.items.filter(i => i.shop_id === shopId()).toArray(),
+    []
+  ) ?? []
+
+  const outbox = useLiveQuery(() => db.stockOutbox.toArray(), []) ?? []
+
+  // Add items panel
+  const [showAdd, setShowAdd] = useState(false)
+  const [newRows, setNewRows] = useState<NewRow[]>([blankRow()])
+  const [saving, setSaving] = useState(false)
+
+  // Edit modal
+  const [editState, setEditState] = useState<EditState | null>(null)
+
+  // Pending stock changes map
+  const pendingMap = new Map<string, number>()
+  for (const entry of outbox) {
+    pendingMap.set(entry.item_id, (pendingMap.get(entry.item_id) ?? 0) + entry.quantity)
+  }
+
+  // ── Add items ──────────────────────────────────────────────────────────────
+
+  function updateRow(key: string, change: Partial<NewRow>) {
+    setNewRows(rows => rows.map(r => r.key === key ? { ...r, ...change } : r))
+  }
+
+  async function saveAllItems(e: { preventDefault(): void }) {
+    e.preventDefault()
+    const filled = newRows.filter(r => r.name.trim() && Number(r.price) > 0)
+    if (filled.length === 0) return alert('Enter at least one item with a name and price.')
+
+    setSaving(true)
+    try {
+      await db.items.bulkPut(
+        filled.map(r => ({
+          id: crypto.randomUUID(),
+          shop_id: shopId(),
+          name: r.name.trim(),
+          price_paise: Math.round(Number(r.price) * 100),
+          unit: r.unit,
+          favourite: r.favourite,
+          available_qty: 0,
+          created_at: new Date().toISOString(),
+          not_synced: 1,
+        }))
+      )
+      setNewRows([blankRow()])
+      setShowAdd(false)
+    } catch (err) {
+      alert((err as Error).message)
+    }
+    setSaving(false)
+  }
+
+  // ── Edit item ──────────────────────────────────────────────────────────────
+
+  function openEdit(item: Item) {
+    setEditState({
+      item,
+      name: item.name,
+      price: String(item.price_paise / 100),
+      unit: item.unit,
+      favourite: item.favourite,
+      stockQty: '',
+      stockType: 'restock',
+    })
+  }
+
+  async function saveEdit(e: { preventDefault(): void }) {
+    e.preventDefault()
+    if (!editState) return
+    const price_paise = Math.round(Number(editState.price) * 100)
+    if (!editState.name.trim() || price_paise <= 0)
+      return alert('Enter a name and price.')
+
+    setSaving(true)
+    try {
+      // Save item details
+      await db.items.put({
+        ...editState.item,
+        name: editState.name.trim(),
+        price_paise,
+        unit: editState.unit,
+        favourite: editState.favourite,
+        not_synced: 1,
+      })
+
+      // If a stock change was entered, add to outbox
+      const qty = Number(editState.stockQty)
+      if (editState.stockQty && qty > 0) {
+        await db.stockOutbox.add({
+          id: crypto.randomUUID(),
+          item_id: editState.item.id,
+          quantity: editState.stockType === 'restock' ? qty : -qty,
+        })
+      }
+
+      setEditState(null)
+    } catch (err) {
+      alert((err as Error).message)
+    }
+    setSaving(false)
+  }
+
+  // ── Low stock warnings ─────────────────────────────────────────────────────
+  const lowStock = items.filter(i => i.available_qty <= 5)
+
+  // ── Render ─────────────────────────────────────────────────────────────────
+
+  return (
+    <section>
+
+      {/* Page header */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <h2 style={{ margin: 0 }}>Items</h2>
+        {isOwner() && (
+          <button
+            type="button"
+            className="primary"
+            style={{ width: 'auto', padding: '8px 20px' }}
+            onClick={() => { setShowAdd(v => !v); setNewRows([blankRow()]) }}
+          >
+            {showAdd ? '✕ Cancel' : '+ Add items'}
+          </button>
+        )}
+      </div>
+
+      {/* ── Add items panel ── */}
+      {showAdd && isOwner() && (
+        <div className="card">
+          <h3 style={{ margin: '0 0 12px' }}>Add new items</h3>
+          <form onSubmit={saveAllItems}>
+            <div className="items-add-table">
+              {/* Header */}
+              <div className="items-add-header">
+                <span>Name</span>
+                <span>Price (₹)</span>
+                <span>Unit</span>
+                <span>Fav</span>
+                <span />
+              </div>
+
+              {/* Rows */}
+              {newRows.map((row, idx) => (
+                <div className="items-add-row" key={row.key}>
+                  <input
+                    placeholder={`Item ${idx + 1}`}
+                    aria-label={`Item name ${idx + 1}`}
+                    value={row.name}
+                    onChange={e => updateRow(row.key, { name: e.target.value })}
+                  />
+                  <input
+                    type="number" min="0" step="0.01" inputMode="decimal"
+                    placeholder="0.00"
+                    aria-label={`Price for item ${idx + 1}`}
+                    value={row.price}
+                    onChange={e => updateRow(row.key, { price: e.target.value })}
+                  />
+                  <select
+                    aria-label={`Unit for item ${idx + 1}`}
+                    value={row.unit}
+                    onChange={e => updateRow(row.key, { unit: e.target.value })}
+                  >
+                    {units.map(u => <option key={u} value={u}>{u}</option>)}
+                  </select>
+                  <input
+                    type="checkbox"
+                    aria-label={`Favourite item ${idx + 1}`}
+                    checked={row.favourite}
+                    onChange={e => updateRow(row.key, { favourite: e.target.checked })}
+                    style={{ width: 'auto', minHeight: 'auto', margin: 'auto' }}
+                  />
+                  <button
+                    type="button"
+                    aria-label={`Remove row ${idx + 1}`}
+                    style={{ padding: '4px 8px', minHeight: 'auto' }}
+                    onClick={() => setNewRows(rows =>
+                      rows.length > 1 ? rows.filter(r => r.key !== row.key) : rows
+                    )}
+                  >✕</button>
+                </div>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              <button
+                type="button"
+                onClick={() => setNewRows(rows => [...rows, blankRow()])}
+              >
+                + Add row
+              </button>
+              <button type="submit" className="primary" disabled={saving}
+                style={{ flex: 1 }}>
+                {saving ? 'Saving…' : `Save ${newRows.filter(r => r.name.trim()).length || ''} item${newRows.filter(r => r.name.trim()).length !== 1 ? 's' : ''}`}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ── Low stock warning ── */}
+      {isOwner() && lowStock.length > 0 && (
+        <div className="card" role="alert" style={{ borderColor: '#fca5a5', background: '#fff5f5' }}>
+          <strong>⚠️ Low stock</strong>
+          <ul style={{ margin: '8px 0 0', paddingLeft: 20 }}>
+            {lowStock.map(i => (
+              <li key={i.id}>{i.name} — {i.available_qty} {i.unit} remaining</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* ── Items table ── */}
+      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        {items.length === 0
+          ? <p className="muted" style={{ padding: 24, margin: 0 }}>No items yet.</p>
+          : (
+            <table className="items-table">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Price</th>
+                  <th>Unit</th>
+                  <th>Stock</th>
+                  {isOwner() && <th>Pending</th>}
+                  <th aria-label="Actions" />
+                </tr>
+              </thead>
+              <tbody>
+                {items.map(item => {
+                  const pending = pendingMap.get(item.id) ?? 0
+                  return (
+                    <tr key={item.id}>
+                      <td>
+                        {item.favourite && <span aria-label="Favourite">★ </span>}
+                        {item.name}
+                      </td>
+                      <td>{rupees(item.price_paise)}</td>
+                      <td>{item.unit}</td>
+                      <td style={{
+                        color: item.available_qty <= 5 ? '#c0392b' : 'inherit',
+                        fontWeight: item.available_qty <= 5 ? 700 : 400,
+                      }}>
+                        {item.available_qty}
+                      </td>
+                      {isOwner() && (
+                        <td style={{ color: pending !== 0 ? '#7a5c00' : 'var(--muted)' }}>
+                          {pending !== 0 ? `${pending > 0 ? '+' : ''}${pending}` : '—'}
+                        </td>
+                      )}
+                      <td>
+                        {isOwner() && (
+                          <button
+                            type="button"
+                            aria-label={`Edit ${item.name}`}
+                            onClick={() => openEdit(item)}
+                          >
+                            Edit
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )
+        }
+      </div>
+
+      {outbox.length > 0 && (
+        <p className="muted" style={{ textAlign: 'center', fontSize: '0.85rem' }}>
+          ⏳ {outbox.length} stock change{outbox.length > 1 ? 's' : ''} pending sync
+        </p>
+      )}
+
+      {/* ── Edit modal ── */}
+      {editState && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true"
+          aria-label={`Edit ${editState.item.name}`}>
+          <div className="modal-box">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h3 style={{ margin: 0 }}>Edit item</h3>
+              <button type="button" aria-label="Close" onClick={() => setEditState(null)}
+                style={{ minHeight: 'auto', padding: '4px 10px' }}>✕</button>
+            </div>
+
+            <form onSubmit={saveEdit}>
+
+              {/* Item details */}
+              <label className="modal-label">Name
+                <input
+                  value={editState.name}
+                  onChange={e => setEditState(s => s && ({ ...s, name: e.target.value }))}
+                  required
+                />
+              </label>
+
+              <label className="modal-label">Price (₹)
+                <input
+                  type="number" min="0" step="0.01" inputMode="decimal"
+                  value={editState.price}
+                  onChange={e => setEditState(s => s && ({ ...s, price: e.target.value }))}
+                  required
+                />
+              </label>
+
+              <label className="modal-label">Unit
+                <select
+                  value={editState.unit}
+                  onChange={e => setEditState(s => s && ({ ...s, unit: e.target.value }))}
+                >
+                  {units.map(u => <option key={u} value={u}>{u}</option>)}
+                </select>
+              </label>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+                <input
+                  type="checkbox"
+                  checked={editState.favourite}
+                  onChange={e => setEditState(s => s && ({ ...s, favourite: e.target.checked }))}
+                  style={{ width: 'auto', minHeight: 'auto' }}
+                />
+                Show in favourites grid
+              </label>
+
+              {/* Stock adjustment */}
+              <div style={{ borderTop: '1px solid var(--line)', paddingTop: 14, marginBottom: 14 }}>
+                <p style={{ margin: '0 0 8px', fontWeight: 600, fontSize: '0.9rem' }}>
+                  Stock adjustment
+                </p>
+                <p className="muted" style={{ margin: '0 0 10px', fontSize: '0.8rem' }}>
+                  Current: {editState.item.available_qty} {editState.item.unit}
+                  {(pendingMap.get(editState.item.id) ?? 0) !== 0 &&
+                    ` · Pending: ${pendingMap.get(editState.item.id)! > 0 ? '+' : ''}${pendingMap.get(editState.item.id)}`}
+                </p>
+
+                <div style={{ display: 'flex', gap: 16, marginBottom: 10 }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <input type="radio" name="stockType" value="restock"
+                      checked={editState.stockType === 'restock'}
+                      onChange={() => setEditState(s => s && ({ ...s, stockType: 'restock' }))}
+                      style={{ width: 'auto', minHeight: 'auto' }}
+                    />
+                    Restock (add)
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <input type="radio" name="stockType" value="correction"
+                      checked={editState.stockType === 'correction'}
+                      onChange={() => setEditState(s => s && ({ ...s, stockType: 'correction' }))}
+                      style={{ width: 'auto', minHeight: 'auto' }}
+                    />
+                    Correction (remove)
+                  </label>
+                </div>
+
+                <input
+                  type="number" min="0" step="0.1" inputMode="decimal"
+                  placeholder={`Quantity in ${editState.unit} (optional)`}
+                  aria-label="Stock quantity change"
+                  value={editState.stockQty}
+                  onChange={e => setEditState(s => s && ({ ...s, stockQty: e.target.value }))}
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" onClick={() => setEditState(null)} style={{ flex: 1 }}>
+                  Cancel
+                </button>
+                <button type="submit" className="primary" disabled={saving} style={{ flex: 2 }}>
+                  {saving ? 'Saving…' : 'Save changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+    </section>
+  )
+}

@@ -24,19 +24,19 @@ export default defineConfig({
         ],
       },
       manifest: {
-        id: '/',
+        id: '/quickbill',
         name: 'QuickBill',
         short_name: 'QuickBill',
         description: 'Offline-first billing for small shops.',
-        theme_color: '#176b3b',
+        theme_color: '#0c4a6e',
         background_color: '#ffffff',
         display: 'standalone',
         start_url: '/',
         scope: '/',
         icons: [
-          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+          { src: 'quickbill-icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'quickbill-icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'quickbill-maskable-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ],
         shortcuts: [
           {
@@ -44,21 +44,21 @@ export default defineConfig({
             short_name: 'Bill',
             description: 'Start a new customer bill.',
             url: '/bill/new',
-            icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }]
+            icons: [{ src: 'quickbill-icon-192.png', sizes: '192x192', type: 'image/png' }]
           },
           {
             name: 'Items',
             short_name: 'Items',
             description: 'Open the item list.',
             url: '/items',
-            icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }]
+            icons: [{ src: 'quickbill-icon-192.png', sizes: '192x192', type: 'image/png' }]
           },
           {
             name: 'Customer ledger',
             short_name: 'Ledger',
             description: 'Open customer accounts.',
             url: '/ledger',
-            icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }]
+            icons: [{ src: 'quickbill-icon-192.png', sizes: '192x192', type: 'image/png' }]
           }
         ]
       }

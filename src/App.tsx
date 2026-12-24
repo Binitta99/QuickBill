@@ -1,23 +1,37 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import Layout from './components/Layout'
+import Login from './screens/Login'
+import NewBill from './screens/NewBill'
+import BillView from './screens/BillView'
+import Items from './screens/Items'
+import Customers from './screens/Customers'
+import Ledger from './screens/Ledger'
+import Summary from './screens/Summary'
+import { useAutoSync } from './useAutoSync'
+import './App.css'
+
+const OwnerOnly = ({ children }: { children: React.ReactNode }) =>
+  localStorage.getItem('role') === 'owner'
+    ? <>{children}</>
+    : <Navigate to="/bill/new" replace />
+
 export default function App() {
+  useAutoSync()
 
-
-  // hello this is testing
   return (
-    <main className="app-shell">
-      <section className="welcome-card" aria-labelledby="app-title">
-        <div className="brand-mark" aria-hidden="true">
-          Q
-        </div>
-        <p className="eyebrow">SHOPKEEPER WORKSPACE test</p>
-        <h1 id="app-title">QuickBill</h1>
-        <p className="welcome-copy">
-          Your app shell is ready. The billing experience will be built here next.
-        </p>
-        <div className="ready-indicator">
-          <span className="ready-dot" aria-hidden="true" />
-          PWA starter ready
-        </div>
-      </section>
-    </main>
+    <BrowserRouter>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route element={<Layout />}>
+          <Route path="/bill/new"  element={<NewBill />} />
+          <Route path="/bill/:id"  element={<BillView />} />
+          <Route path="/customers" element={<Customers />} />
+          <Route path="/ledger"    element={<Ledger />} />
+          <Route path="/summary"   element={<Summary />} />
+          <Route path="/items"     element={<OwnerOnly><Items /></OwnerOnly>} />
+          <Route path="*"          element={<Navigate to="/bill/new" replace />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
   )
 }

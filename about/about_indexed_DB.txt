@@ -1,0 +1,266 @@
+# QuickBill — IndexedDB Reference for Member 1
+
+This document explains the local database (IndexedDB via Dexie) that Member 1's
+UI screens read from and write to. Member 2 owns db.ts and the sync engine.
+Member 1 never calls Supabase directly — only Dexie.
+
+---
+
+## Import
+
+  import { db } from './db'
+  import type { Bill, BillLine, Customer, Payment, Item } from './db'
+
+One shared instance. Import db in any component that needs to read or write.
+
+---
+
+## Reading data (always use useLiveQuery)
+
+useLiveQuery from 'dexie-react-hooks' makes the component re-render automatically
+whenever the underlying table changes. Use it for every read.
+
+  import { useLiveQuery } from 'dexie-react-hooks'
+
+  const items = useLiveQuery(() => db.items.toArray(), []) ?? []
+  const customers = useLiveQuery(() => db.customers.toArray(), []) ?? []
+
+The ?? [] fallback handles the initial undefined while the query loads.
+
+---
+
+## Tables and their purpose
+
+### db.items
+Stores the shop's product list. Used in:
+- Favourites quick-pick grid (filter by favourite === true)
+- Item search on the billing screen
+- Inventory screen (available_qty field, read-only for Member 1)
+
+Type: Item
+  {
+    id: string            // UUID
+    shop_id: string
+    name: string
+    price_paise: number   // ₹10.50 = 1050. Always integer paise, never decimals
+    unit: string          // "kg", "litre", "piece" etc.
+    favourite: boolean    // true = show in quick-pick grid
+    available_qty: number // current stock — do not write this field
+    created_at: string    // ISO timestamp
+    not_synced: number    // 1 = pending sync. Set to 1 on every write
+  }
+
+Reading favourites:
+  const favs = useLiveQuery(() =>
+    db.items.filter(i => i.favourite).toArray(), []) ?? []
+
+Searching by name (client-side filter is fine for a small item list):
+  const results = useLiveQuery(() =>
+    db.items.filter(i =>
+      i.name.toLowerCase().includes(query.toLowerCase())
+    ).toArray(),
+  [query]) ?? []
+
+
+### db.customers
+Stores the shop's customer list. Used in:
+- Customer screen (add / search customers)
+- Billing screen (select customer when payment_mode is 'credit')
+- Ledger screen (list all customers with their credit balance)
+
+Type: Customer
+  {
+    id: string
+    shop_id: string
+    name: string
+    phone: string | null  // optional
+    created_at: string
+    not_synced: number    // set to 1 on every write
+  }
+
+Adding a customer:
+  import { shopId, userId } from './data'
+
+  await db.customers.add({
+    id: crypto.randomUUID(),
+    shop_id: shopId(),
+    name: 'Ravi Kumar',
+    phone: '9876543210',      // or null
+    created_at: new Date().toISOString(),
+    not_synced: 1,
+  })
+
+
+### db.bills
+Stores every bill created on this device. Used in:
+- Bill output / receipt view
+- Ledger (filter bills by customer_id where payment_mode = 'credit')
+- Daily summary (Member 2 owns this screen, but bills are written by Member 1)
+
+Type: Bill
+  {
+    id: string
+    shop_id: string
+    customer_id: string | null  // null for cash/upi. Required for credit
+    lines: BillLine[]           // array of items in this bill (see BillLine below)
+    discount_paise: number      // 0 if no discount
+    total_paise: number         // final amount after discount
+    payment_mode: 'cash' | 'upi' | 'credit'
+    created_by: string          // get from userId() in data.ts
+    created_at: string          // ISO timestamp
+    not_synced: number          // always 1 when creating
+  }
+
+Type: BillLine (stored inside bill.lines, not a separate table)
+  {
+    item_id: string
+    name: string        // snapshot of item name at billing time
+    unit: string        // snapshot of unit at billing time
+    price_paise: number // snapshot of price at billing time
+    quantity: number    // can be decimal e.g. 0.7 for 700g
+  }
+
+IMPORTANT — snapshot the item fields into BillLine, do not store only item_id.
+If the item's price changes later, the old bill must still show the original price.
+
+Adding a bill:
+  await db.bills.add({
+    id: crypto.randomUUID(),
+    shop_id: shopId(),
+    customer_id: selectedCustomerId ?? null,
+    lines: [
+      { item_id: 'abc', name: 'Rice', unit: 'kg', price_paise: 5000, quantity: 2 },
+      { item_id: 'def', name: 'Oil',  unit: 'litre', price_paise: 18000, quantity: 1 },
+    ],
+    discount_paise: 0,
+    total_paise: 28000,
+    payment_mode: 'cash',
+    created_by: userId(),
+    created_at: new Date().toISOString(),
+    not_synced: 1,
+  })
+
+Reading a single bill (for the receipt view):
+  const bill = useLiveQuery(() => db.bills.get(billId), [billId])
+
+Reading credit bills for a customer (for the ledger):
+  const creditBills = useLiveQuery(() =>
+    db.bills
+      .where('customer_id').equals(customerId)
+      .filter(b => b.payment_mode === 'credit')
+      .toArray(),
+  [customerId]) ?? []
+
+
+### db.payments
+Records when a customer pays back a credit balance. Used in:
+- Ledger screen (record payment, show payment history)
+
+Type: Payment
+  {
+    id: string
+    shop_id: string
+    customer_id: string
+    amount_paise: number  // how much they paid. Always positive
+    mode: 'cash' | 'upi' // how they paid
+    created_by: string
+    created_at: string
+    not_synced: number    // always 1 when creating
+  }
+
+Adding a payment:
+  await db.payments.add({
+    id: crypto.randomUUID(),
+    shop_id: shopId(),
+    customer_id: customerId,
+    amount_paise: 50000,   // ₹500
+    mode: 'cash',
+    created_by: userId(),
+    created_at: new Date().toISOString(),
+    not_synced: 1,
+  })
+
+Reading payments for a customer:
+  const payments = useLiveQuery(() =>
+    db.payments.where('customer_id').equals(customerId).toArray(),
+  [customerId]) ?? []
+
+
+### db.stockOutbox
+Member 2 owns this table entirely. Member 1 does not read or write it.
+
+---
+
+## Computing credit balance for a customer
+
+Credit balance = total of credit bills − total of payments received.
+Both are in paise. Divide by 100 to show in rupees.
+
+  const creditBills = useLiveQuery(() =>
+    db.bills
+      .where('customer_id').equals(customerId)
+      .filter(b => b.payment_mode === 'credit')
+      .toArray(),
+  [customerId]) ?? []
+
+  const payments = useLiveQuery(() =>
+    db.payments.where('customer_id').equals(customerId).toArray(),
+  [customerId]) ?? []
+
+  const balancePaise =
+    creditBills.reduce((sum, b) => sum + b.total_paise, 0) -
+    payments.reduce((sum, p) => sum + p.amount_paise, 0)
+
+  const balanceRupees = (balancePaise / 100).toFixed(2)
+
+---
+
+## Money rules
+
+- All money is stored as integer paise. ₹1 = 100 paise.
+- To display: (price_paise / 100).toFixed(2) → "10.50"
+- To store from a ₹ input: Math.round(Number(inputValue) * 100)
+- Never store floats. Never do arithmetic on rupee values directly.
+
+---
+
+## Quantity rules
+
+- Quantity can be decimal. 700g of a "kg" item = quantity 0.7
+- Total for a line = price_paise * quantity (result is paise)
+- Bill total = sum of all line totals − discount_paise
+
+---
+
+## Helper functions from data.ts
+
+  import { shopId, userId } from './data'
+
+  shopId()  // returns the shop UUID from localStorage — include in every row you write
+  userId()  // returns the logged-in user's UUID — use for created_by field
+
+NOTE: userId() does not exist yet in data.ts as of this writing.
+Member 2 will add it. Until then, you can read it as:
+  localStorage.getItem('userId') ?? ''
+
+---
+
+## Rules Member 1 must follow
+
+1. Always set not_synced: 1 on every row you create or update.
+   Member 2's sync engine reads this flag to know what to push.
+
+2. Never write available_qty on items. That field is managed by
+   the server trigger and pulled down by Member 2's sync engine.
+
+3. Never import or call anything from supabase directly.
+   All reads and writes go through db (Dexie).
+
+4. Use crypto.randomUUID() for every new id.
+   This is what allows two devices to create bills offline without collisions.
+
+5. Always snapshot item fields (name, unit, price_paise) into BillLine
+   at the moment of billing. Do not rely on item_id to look up the price later.
+
+6. credit payment_mode requires a non-null customer_id.
+   Validate this before calling db.bills.add().

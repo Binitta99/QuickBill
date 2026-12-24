@@ -1,0 +1,24 @@
+Member 1 — UI & Transaction Screens
+Touches only src/ React components. Never writes sync logic or Dexie schema.
+
+What	Deliverable
+Router + Nav	Wire react-router-dom, bottom nav bar with 4 tabs (Bill, Items, Ledger, Summary)
+New Bill screen (/bill/new)	Favourites quick-pick grid, item search, line items, quantity, discount, total calculation, payment mode picker (Cash/UPI/Credit). On submit, calls db.bills.add(...) — schema provided by Member 2
+Bill output view (/bill/:id)	Print-friendly receipt layout, window.print() button, Web Share button with feature detection + plain-text fallback
+Customer screen (/customers)	Add/search customers, saved to db.customers
+Customer Ledger screen (/ledger)	Credit balance per customer, payment entry form, transaction history list
+Accessibility	aria-label on every icon button, logical tab order through the bill flow
+Member 1 reads from Dexie (via useLiveQuery) and writes to it. That's it. No Supabase calls.
+
+Member 2 — Data Layer, Sync & PWA
+Touches db.ts, sync.ts, vite.config.ts, manifest, service worker hooks. Never writes JSX screens.
+
+What	Deliverable
+Extend Dexie schema	Add customers, bills, payments, stockOutbox tables to db.ts with correct indexes and types
+Sync engine (sync.ts)	Pull items + customers from Supabase on reconnect → push dirty bills, payments, stock changes in order → upsert ignoreDuplicates:true → never upload available_qty / updated_at / synced
+Pending sync counter	Reactive count of dirty rows; expose as a hook usePendingCount(); apply Badging API (navigator.setAppBadge) with feature detection
+Daily Summary screen (/summary)	Totals and Cash/UPI/Credit split computed from Dexie bills for today; top 5 items — this screen is pure read from local DB, no shared UI state with Member 1
+Inventory screen (/inventory)	Stock view (owner only), restock form, writes through stockOutbox → apply_stock_change RPC
+PWA plumbing	Update prompt (SW waiting event), push notification permission + handler, navigator.storage.persist() + quota display in a Settings page
+Manifest screenshots	Add 2 screenshots to vite.config.ts for richer install dialog
+CSV export (stretch)	Bills export for accountant
