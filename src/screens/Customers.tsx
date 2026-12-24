@@ -16,6 +16,7 @@ export default function Customers() {
   const [phone, setPhone] = useState('')
   const [search, setSearch] = useState('')
   const [saving, setSaving] = useState(false)
+  const [formError, setFormError] = useState('')
 
   const query = search.trim().toLowerCase()
   const shown = customers
@@ -32,16 +33,23 @@ export default function Customers() {
   async function add(e: { preventDefault(): void }) {
     e.preventDefault()
     if (!name.trim()) return alert('Enter a name.')
-    if (phone && phone.length !== 10) return alert('Enter a 10-digit phone number.')
-    if (phone && customers.some(c => c.phone === phone)) return alert('This phone number already exists.')
+    if (phone.length !== 10) {
+      setFormError('Enter a 10-digit phone number.')
+      return
+    }
+    if (customers.some(c => c.phone === phone)) {
+      setFormError('This phone number already exists.')
+      return
+    }
 
     setSaving(true)
+    setFormError('')
     try {
       await db.customers.add({
         id: crypto.randomUUID(),
         shop_id: shopId(),
         name: name.trim(),
-        phone: phone || null,
+        phone,
         created_at: new Date().toISOString(),
         not_synced: 1,
       })
@@ -60,9 +68,14 @@ export default function Customers() {
       <form onSubmit={add}>
         <input aria-label="Customer name" placeholder="Name" required
           value={name} onChange={e => setName(e.target.value)} />{' '}
-        <input type="tel" inputMode="numeric" aria-label="Phone number" placeholder="Phone (optional)"
-          value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} />{' '}
+        <input type="tel" inputMode="numeric" aria-label="Phone number" placeholder="Phone no"
+          aria-invalid={!!formError} aria-describedby={formError ? 'customer-form-error' : undefined}
+          value={phone} onChange={e => {
+            setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))
+            setFormError('')
+          }} />{' '}
         <button disabled={saving}>Add customer</button>
+        {formError && <p id="customer-form-error" className="form-error" role="alert">{formError}</p>}
       </form>
 
       <p>

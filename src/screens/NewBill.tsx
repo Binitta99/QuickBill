@@ -19,10 +19,12 @@ export default function NewBill() {
   const [discount, setDiscount] = useState('')
   const [mode, setMode] = useState<Bill['payment_mode']>('cash')
   const [choice, setChoice] = useState('') // '', 'new' or a customer id
+  const [custSearch, setCustSearch] = useState('')
   const [custName, setCustName] = useState('')
   const [phone, setPhone] = useState('')
   const [saving, setSaving] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
+  const custSearchRef = useRef<HTMLInputElement>(null)
   const addRowRef = useRef<HTMLButtonElement>(null)
   const focusRow = useRef('') // key of the row whose item list should get focus
 
@@ -32,13 +34,28 @@ export default function NewBill() {
   const query = search.trim().toLowerCase()
   const quickPicks = items.filter(i => query ? i.name.toLowerCase().includes(query) : i.favourite)
 
+  const custQuery = custSearch.trim().toLowerCase()
+  const sortedCustomers = [...customers].sort((a, b) => a.name.localeCompare(b.name))
+  const matches = sortedCustomers.filter(c =>
+    c.name.toLowerCase().includes(custQuery) || (c.phone ?? '').includes(custQuery))
+  const selected = customers.find(c => c.id === choice)
+
+  const isNewCustomer = mode === 'credit' && choice === 'new'
+  const phoneAlreadyExists = isNewCustomer && phone.length === 10
+    && customers.some(c => c.phone === phone)
+  const custNameError = isNewCustomer && !custName.trim() ? 'Enter a customer name.' : ''
+  const phoneError = !isNewCustomer ? ''
+    : phone.length !== 10 ? 'Enter a 10-digit phone number.'
+    : phoneAlreadyExists ? 'This phone number already exists. Search for that customer instead.'
+    : ''
+
   const filled = rows.filter(r => r.itemId !== '')
   const subtotal = filled.reduce((sum, r) => sum + amount(r), 0)
   const discountPaise = Math.min(subtotal, Math.max(0, Math.round((Number(discount) || 0) * 100)))
   const total = subtotal - discountPaise
 
   const customerOk = mode !== 'credit'
-    || (choice === 'new' ? custName.trim() !== '' && phone.length === 10 : choice !== '')
+    || (choice === 'new' ? !custNameError && !phoneError : choice !== '')
   const valid = filled.length > 0 && filled.every(r => find(r.itemId) && Number(r.qty) > 0)
     && customerOk
 
@@ -67,10 +84,14 @@ export default function NewBill() {
     addRowRef.current?.focus()
   }
 
+  const chooseCustomer = (value: string) => {
+    setChoice(value)
+    setCustSearch('')
+    custSearchRef.current?.focus()
+  }
+
   async function save() {
-    const isNew = mode === 'credit' && choice === 'new'
-    if (isNew && customers.some(c => c.phone === phone))
-      return alert('This phone number already exists. Choose that customer from the list.')
+    if (!valid) return
 
     setSaving(true)
     const id = crypto.randomUUID()
@@ -78,7 +99,7 @@ export default function NewBill() {
     try {
       await db.transaction('rw', db.customers, db.bills, async () => {
         let customerId: string | null = mode === 'credit' ? choice : null
-        if (isNew) {
+        if (isNewCustomer) {
           customerId = crypto.randomUUID()
           await db.customers.add({
             id: customerId, shop_id: shopId(), name: custName.trim(),
@@ -196,28 +217,66 @@ export default function NewBill() {
       {mode === 'credit' && (
         <>
           <p>
+            <input ref={custSearchRef} type="search" aria-label="Search customer by name or phone"
+              placeholder="Search name or phone no" value={custSearch}
+              onChange={e => { setCustSearch(e.target.value); setChoice('') }} />
+          </p>
+
+          {custQuery && (
+            <div className="results">
+              {matches.map(c => (
+                <button type="button" key={c.id} onClick={() => chooseCustomer(c.id)}>
+                  {c.name} ({c.phone ?? 'No phone'})
+                </button>
+              ))}
+              {matches.length === 0 && (
+                <button type="button" onClick={() => chooseCustomer('new')}>
+                  + Add new customer
+                </button>
+              )}
+            </div>
+          )}
+
+          <p>
             <label>Customer{' '}
               <select value={choice} onChange={e => setChoice(e.target.value)}>
                 <option value="">Select customer</option>
                 <option value="new">+ New customer</option>
-                {customers.map(c => (
-                  <option key={c.id} value={c.id}>{c.name}{c.phone ? ` (${c.phone})` : ''}</option>
+                {sortedCustomers.map(c => (
+                  <option key={c.id} value={c.id}>{c.name} ({c.phone ?? 'No phone'})</option>
                 ))}
               </select>
             </label>
           </p>
+          {selected && (
+            <p role="status">Selected: <strong>{selected.name}</strong> {selected.phone}</p>
+          )}
+
           {choice === 'new' && (
             <>
               <p>
                 <label>Customer name{' '}
-                  <input value={custName} onChange={e => setCustName(e.target.value)} />
+                  <input value={custName} aria-invalid={!!custNameError}
+                    aria-describedby={custNameError ? 'new-customer-name-error' : undefined}
+                    onChange={e => setCustName(e.target.value)} />
                 </label>
+                {custNameError && (
+                  <span id="new-customer-name-error" className="form-error" role="alert">
+                    {custNameError}
+                  </span>
+                )}
               </p>
               <p>
                 <label>Phone no{' '}
-                  <input type="tel" inputMode="numeric" value={phone}
+                  <input type="tel" inputMode="numeric" value={phone} aria-invalid={!!phoneError}
+                    aria-describedby={phoneError ? 'new-customer-phone-error' : undefined}
                     onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} />
                 </label>
+                {phoneError && (
+                  <span id="new-customer-phone-error" className="form-error" role="alert">
+                    {phoneError}
+                  </span>
+                )}
               </p>
             </>
           )}
