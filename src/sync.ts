@@ -70,7 +70,7 @@ async function pullBills() {
   const { data, error } = await supabase
     .from('bills')
     .select(`
-      id, customer_id, discount_paise, total_paise,
+      id, customer_id, discount_paise,
       payment_mode, created_by, created_at,
       bill_items ( item_id, name, unit, price_paise, quantity )
     `)
@@ -82,7 +82,6 @@ async function pullBills() {
       id: row.id,
       customer_id: row.customer_id,
       discount_paise: row.discount_paise,
-      total_paise: row.total_paise,
       payment_mode: row.payment_mode,
       created_by: row.created_by,
       created_at: row.created_at,

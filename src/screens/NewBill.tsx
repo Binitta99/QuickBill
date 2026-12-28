@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
 import { db, type Item, type Bill } from '../db'
-import { shopId } from '../data'
 import UpiQr from '../components/UpiQr'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
@@ -23,6 +22,8 @@ export default function NewBill() {
   const [custSearch, setCustSearch] = useState('')
   const [custName, setCustName] = useState('')
   const [phone, setPhone] = useState('')
+  const [custAddress, setCustAddress] = useState('')
+  const [custFile, setCustFile] = useState<File | undefined>()
   const [saving, setSaving] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   const custSearchRef = useRef<HTMLInputElement>(null)
@@ -110,14 +111,15 @@ export default function NewBill() {
     const id = crypto.randomUUID()
     const now = new Date().toISOString()
     try {
-      await db.transaction('rw', db.customers, db.bills, async () => {
+      await db.transaction('rw', db.customers, db.customerDocs, db.bills, async () => {
         let customerId: string | null = mode === 'credit' ? choice : null
         if (isNewCustomer) {
           customerId = crypto.randomUUID()
           await db.customers.add({
-            id: customerId, shop_id: shopId(), name: custName.trim(),
-            phone, not_synced: 1,
+            id: customerId, name: custName.trim(),
+            phone, address: custAddress.trim() || undefined, not_synced: 1,
           })
+          if (custFile) await db.customerDocs.put({ customer_id: customerId, file: custFile })
         }
         await db.bills.add({
           id,
@@ -130,7 +132,6 @@ export default function NewBill() {
             }
           }),
           discount_paise: discountPaise,
-          total_paise: total,
           payment_mode: mode,
           created_by: localStorage.getItem('userId') ?? '',
           created_at: now,
@@ -289,6 +290,21 @@ export default function NewBill() {
                     {phoneError}
                   </span>
                 )}
+              </p>
+              <p>
+                <label>Address{' '}
+                  <input type="text" aria-label="Customer address"
+                    placeholder="Address (optional)"
+                    value={custAddress}
+                    onChange={e => setCustAddress(e.target.value)} />
+                </label>
+              </p>
+              <p>
+                <label>ID proof (photo or PDF){' '}
+                  <input type="file" accept="image/*,application/pdf"
+                    aria-label="Customer ID proof"
+                    onChange={e => setCustFile(e.target.files?.[0])} />
+                </label>
               </p>
             </>
           )}

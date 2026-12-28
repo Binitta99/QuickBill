@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Bill } from '../db'
+import { db, type Bill, billTotal } from '../db'
 
 const toRupees = (paise: number) => `₹${(paise / 100).toFixed(2)}`
 const toRaw = (paise: number) => (paise / 100).toFixed(2)
@@ -26,7 +26,7 @@ function exportCSV(bills: Bill[], date: string) {
         toRaw(line.price_paise),
         toRaw(Math.round(line.price_paise * line.quantity)),
         first ? toRaw(bill.discount_paise) : '',
-        first ? toRaw(bill.total_paise) : '',
+        first ? toRaw(billTotal(bill)) : '',
       ].join(','))
     }
     rows.push('')
@@ -59,7 +59,7 @@ export default function Summary() {
   const { todayBills, allCreditBills, allPayments } = data
 
   // Today's totals
-  const sum = (bills: Bill[]) => bills.reduce((s, b) => s + b.total_paise, 0)
+  const sum = (bills: Bill[]) => bills.reduce((s, b) => s + billTotal(b), 0)
   const totalPaise = sum(todayBills)
   const cashPaise = sum(todayBills.filter(b => b.payment_mode === 'cash'))
   const upiPaise = sum(todayBills.filter(b => b.payment_mode === 'upi'))
@@ -81,7 +81,7 @@ export default function Summary() {
   const balanceMap = new Map<string, number>()
   for (const bill of allCreditBills) {
     if (!bill.customer_id) continue
-    balanceMap.set(bill.customer_id, (balanceMap.get(bill.customer_id) ?? 0) + bill.total_paise)
+    balanceMap.set(bill.customer_id, (balanceMap.get(bill.customer_id) ?? 0) + billTotal(bill))
   }
   for (const payment of allPayments) {
     balanceMap.set(payment.customer_id, (balanceMap.get(payment.customer_id) ?? 0) - payment.amount_paise)

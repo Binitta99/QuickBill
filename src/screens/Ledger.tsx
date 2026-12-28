@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
-import { db } from '../db'
+import { db, billTotal } from '../db'
 import { whatsappReminderUrl } from '../whatsapp'
 import UpiQr from '../components/UpiQr'
 
@@ -26,7 +26,7 @@ export default function Ledger() {
   const { customers, bills, payments } = data
 
   const balance = (id: string) =>
-    bills.filter(b => b.customer_id === id).reduce((s, b) => s + b.total_paise, 0) -
+    bills.filter(b => b.customer_id === id).reduce((s, b) => s + billTotal(b), 0) -
     payments.filter(p => p.customer_id === id).reduce((s, p) => s + p.amount_paise, 0)
 
   const customer = customers.find(c => c.id === selected)
@@ -34,7 +34,7 @@ export default function Ledger() {
   const currentBalance = customer ? balance(customer.id) : 0
   const history = [
     ...bills.filter(b => b.customer_id === selected)
-      .map(b => ({ id: b.id, at: b.created_at, paise: b.total_paise, billId: b.id, label: 'Credit bill' })),
+      .map(b => ({ id: b.id, at: b.created_at, paise: billTotal(b), billId: b.id, label: 'Credit bill' })),
     ...payments.filter(p => p.customer_id === selected)
       .map(p => ({ id: p.id, at: p.created_at, paise: p.amount_paise, billId: '', label: `Paid by ${p.mode === 'upi' ? 'UPI' : 'cash'}` })),
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))

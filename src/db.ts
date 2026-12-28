@@ -7,27 +7,25 @@ export type Item = {
   unit: string
   favourite: boolean
   available_qty: number
-  not_synced: number // 1 = not synced yet
+  not_synced: number
 }
 
 export type Customer = {
   id: string
-  shop_id?: string
   name: string
   phone: string | null
-  address?: string
-  created_at?: string
-  not_synced: number // 1 = not synced yet
+  address?: string          // optional — added by teammate
+  not_synced: number
 }
 
-// ID proof file: saved here first, then uploaded to the customer-ids bucket
+// ID proof file saved locally, then uploaded to Supabase Storage
 export type CustomerDoc = {
   customer_id: string
   file: Blob
-  uploaded?: number // 1 = uploaded
+  uploaded?: number         // 1 = uploaded to cloud
 }
 
-// One item inside a bill (stored locally as array, synced to bill_items table)
+// One item inside a bill (stored locally, synced to bill_items table)
 export type BillLine = {
   item_id: string
   name: string
@@ -41,12 +39,15 @@ export type Bill = {
   customer_id: string | null
   lines: BillLine[]
   discount_paise: number
-  total_paise: number
   payment_mode: 'cash' | 'upi' | 'credit'
   created_by: string
   created_at: string
   not_synced: number
 }
+
+/** Calculate bill total from lines — total_paise is not stored */
+export const billTotal = (bill: Bill): number =>
+  bill.lines.reduce((s, l) => s + Math.round(l.price_paise * l.quantity), 0) - bill.discount_paise
 
 export type Payment = {
   id: string
@@ -90,14 +91,13 @@ class DB extends Dexie {
     })
 
     this.version(4).stores({
-      items:        'id, not_synced',
-      customers:    'id, not_synced',
-      bills:        'id, customer_id, payment_mode, created_at, not_synced',
-      payments:     'id, customer_id, created_at, not_synced',
-      stockOutbox:  'id, item_id',
+      items:       'id, not_synced',
+      customers:   'id, not_synced',
+      bills:       'id, customer_id, payment_mode, created_at, not_synced',
+      payments:    'id, customer_id, created_at, not_synced',
     })
 
-    // Add customerDocs after version 4 so existing version-4 databases receive the store.
+    // Version 5: add customerDocs table (teammate's document upload feature)
     this.version(5).stores({
       items:        'id, not_synced',
       customers:    'id, not_synced',

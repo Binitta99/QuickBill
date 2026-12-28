@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useParams, Link } from 'react-router-dom'
-import { db } from '../db'
+import { db, billTotal } from '../db'
 import UpiQr from '../components/UpiQr'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
@@ -35,7 +35,7 @@ export default function BillView() {
       ...bill!.lines.map(l =>
         `${l.name} ${l.quantity} ${l.unit} = ${rupees(Math.round(l.price_paise * l.quantity))}`),
       `Discount: ${rupees(bill!.discount_paise)}`,
-      `Total: ${rupees(bill!.total_paise)} (${mode})`,
+      `Total: ${rupees(billTotal(bill!))} (${mode})`,
     ].join('\n')
 
     const to = customer?.phone ? `91${customer.phone}` : ''
@@ -74,12 +74,12 @@ export default function BillView() {
           </tbody>
           <tfoot>
             <tr><th colSpan={3}>Discount</th><td>− {rupees(bill.discount_paise)}</td></tr>
-            <tr className="bill-grand-total"><th colSpan={3}>Grand total</th><td>{rupees(bill.total_paise)}</td></tr>
+            <tr className="bill-grand-total"><th colSpan={3}>Grand total</th><td>{rupees(billTotal(bill))}</td></tr>
             <tr><th colSpan={3}>Payment type</th><td>{mode}</td></tr>
           </tfoot>
         </table>
 
-        {bill.payment_mode === 'upi' && <UpiQr paise={bill.total_paise} />}
+        {bill.payment_mode === 'upi' && <UpiQr paise={billTotal(bill)} />}
 
         <footer className="bill-print-footer">
           <span>{shop} · QuickBill</span>
@@ -111,9 +111,9 @@ export default function BillView() {
         </div>
 
         <p>Discount: {rupees(bill.discount_paise)}</p>
-        <p><strong>Grand total: {rupees(bill.total_paise)}</strong></p>
+        <p><strong>Grand total: {rupees(billTotal(bill))}</strong></p>
         <p>Payment: {mode}</p>
-        {bill.payment_mode === 'upi' && <UpiQr paise={bill.total_paise} />}
+        {bill.payment_mode === 'upi' && <UpiQr paise={billTotal(bill)} />}
       </div>
 
       <p className="no-print">

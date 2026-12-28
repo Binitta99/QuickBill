@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db } from './db'
+import { db, billTotal } from './db'
 
 export default function Summary() {
   const today = new Date().toISOString().slice(0, 10) // e.g. "2024-12-20"
@@ -19,10 +19,10 @@ export default function Summary() {
   }
 
   // ── Totals ──────────────────────────────────────────────────────────────────
-  const totalPaise = bills.reduce((sum, b) => sum + b.total_paise, 0)
-  const cashPaise  = bills.filter(b => b.payment_mode === 'cash').reduce((sum, b) => sum + b.total_paise, 0)
-  const upiPaise   = bills.filter(b => b.payment_mode === 'upi').reduce((sum, b) => sum + b.total_paise, 0)
-  const creditPaise = bills.filter(b => b.payment_mode === 'credit').reduce((sum, b) => sum + b.total_paise, 0)
+  const totalPaise = bills.reduce((sum, b) => sum + billTotal(b), 0)
+  const cashPaise  = bills.filter(b => b.payment_mode === 'cash').reduce((sum, b) => sum + billTotal(b), 0)
+  const upiPaise   = bills.filter(b => b.payment_mode === 'upi').reduce((sum, b) => sum + billTotal(b), 0)
+  const creditPaise = bills.filter(b => b.payment_mode === 'credit').reduce((sum, b) => sum + billTotal(b), 0)
 
   // ── Top 5 items ─────────────────────────────────────────────────────────────
   // Flatten all bill lines into one array, group by item_id, sum quantities

@@ -157,48 +157,48 @@ export default function Settings() {
       </div>
 
       {/* ── Storage info ── */}
-      <StorageInfo />
+      {/* <StorageInfo /> */}
     </section>
   )
 }
 
-function StorageInfo() {
-  const [info, setInfo] = useState<{ usage: string; quota: string; persistent: boolean } | null>(null)
+// function StorageInfo() {
+//   const [info, setInfo] = useState<{ usage: string; quota: string; persistent: boolean } | null>(null)
 
-  useEffect(() => {
-    if (!navigator.storage?.estimate) return
-    navigator.storage.estimate().then(({ usage = 0, quota = 0 }) => {
-      const toMB = (b: number) => (b / 1024 / 1024).toFixed(1) + ' MB'
-      navigator.storage.persisted?.().then(persistent => {
-        setInfo({ usage: toMB(usage), quota: toMB(quota), persistent: persistent ?? false })
-      })
-    })
-  }, [])
+//   useEffect(() => {
+//     if (!navigator.storage?.estimate) return
+//     navigator.storage.estimate().then(({ usage = 0, quota = 0 }) => {
+//       const toMB = (b: number) => (b / 1024 / 1024).toFixed(1) + ' MB'
+//       navigator.storage.persisted?.().then(persistent => {
+//         setInfo({ usage: toMB(usage), quota: toMB(quota), persistent: persistent ?? false })
+//       })
+//     })
+//   }, [])
 
-  if (!info) return null
+//   if (!info) return null
 
-  return (
-    <div className="card">
-      <h3 style={{ margin: '0 0 12px' }}>Local storage</h3>
-      <div style={{ display: 'flex', gap: 24 }}>
-        <div>
-          <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Used</div>
-          <div style={{ fontWeight: 700, fontSize: '1.2rem' }}>{info.usage}</div>
-        </div>
-        <div>
-          <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Available</div>
-          <div style={{ fontWeight: 700, fontSize: '1.2rem' }}>{info.quota}</div>
-        </div>
-        <div>
-          <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Persistent</div>
-          <div style={{ fontWeight: 700, fontSize: '1.2rem', color: info.persistent ? '#16a34a' : '#c0392b' }}>
-            {info.persistent ? 'Yes ✓' : 'No'}
-          </div>
-        </div>
-      </div>
-      <p style={{ color: 'var(--muted)', fontSize: '0.8rem', margin: '12px 0 0' }}>
-        "Persistent" means the browser won't delete offline data under storage pressure.
-      </p>
-    </div>
-  )
-}
+//   return (
+//     <div className="card">
+//       <h3 style={{ margin: '0 0 12px' }}>Local storage</h3>
+//       <div style={{ display: 'flex', gap: 24 }}>
+//         <div>
+//           <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Used</div>
+//           <div style={{ fontWeight: 700, fontSize: '1.2rem' }}>{info.usage}</div>
+//         </div>
+//         <div>
+//           <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Available</div>
+//           <div style={{ fontWeight: 700, fontSize: '1.2rem' }}>{info.quota}</div>
+//         </div>
+//         <div>
+//           <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Persistent</div>
+//           <div style={{ fontWeight: 700, fontSize: '1.2rem', color: info.persistent ? '#16a34a' : '#c0392b' }}>
+//             {info.persistent ? 'Yes ✓' : 'No'}
+//           </div>
+//         </div>
+//       </div>
+//       <p style={{ color: 'var(--muted)', fontSize: '0.8rem', margin: '12px 0 0' }}>
+//         "Persistent" means the browser won't delete offline data under storage pressure.
+//       </p>
+//     </div>
+//   )
+// }

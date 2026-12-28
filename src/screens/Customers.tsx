@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db } from '../db'
-import { shopId } from '../data'
+import { db, billTotal } from '../db'
 import { uploadDocs, openCloudDoc } from '../docsync'
 import { whatsappReminderUrl } from '../whatsapp'
 
@@ -47,8 +46,9 @@ export default function Customers() {
   const shown = customers
     .filter(c => c.name.toLowerCase().includes(query) || (c.phone ?? '').includes(query))
     .sort((a, b) => a.name.localeCompare(b.name))
+
   const pending = (id: string) =>
-    bills.filter(b => b.customer_id === id).reduce((s, b) => s + b.total_paise, 0) -
+    bills.filter(b => b.customer_id === id).reduce((s, b) => s + billTotal(b), 0) -
     payments.filter(p => p.customer_id === id).reduce((s, p) => s + p.amount_paise, 0)
 
   async function add(e: FormEvent<HTMLFormElement>) {
@@ -64,11 +64,9 @@ export default function Customers() {
       await db.transaction('rw', db.customers, db.customerDocs, async () => {
         await db.customers.add({
           id,
-          shop_id: shopId(),
           name: name.trim(),
           phone,
-          address: address.trim(),
-          created_at: new Date().toISOString(),
+          address: address.trim() || undefined,
           not_synced: 1,
         })
         if (file) await db.customerDocs.put({ customer_id: id, file })
