@@ -149,17 +149,24 @@ export default function NewBill() {
     <section>
       <h2>New bill</h2>
 
-      <input ref={searchRef} type="search" aria-label="Search items" placeholder="Search items"
-        value={search} onChange={e => setSearch(e.target.value)} />
-
       <div className="grid">
-        {quickPicks.map(i => (
+        {items.filter(i => i.favourite).map(i => (
           <button type="button" key={i.id} onClick={() => addItem(i.id)}>{i.name}</button>
         ))}
       </div>
 
-      {items.length === 0 && <p>No items yet. Add them on the Items screen.</p>}
-      {items.length > 0 && query && quickPicks.length === 0 && <p>No matching items.</p>}
+      <input ref={searchRef} type="search" aria-label="Search items" placeholder="Search items"
+        value={search} onChange={e => setSearch(e.target.value)} />
+
+      {!query && items.length === 0 && <p>No items yet. Add them on the Items screen.</p>}
+      {query && quickPicks.length === 0 && <p>No matching items.</p>}
+      {query && quickPicks.length > 0 && (
+        <div className="grid">
+          {quickPicks.map(i => (
+            <button type="button" key={i.id} onClick={() => addItem(i.id)}>{i.name}</button>
+          ))}
+        </div>
+      )}
 
       <div className="sheet">
         <table>
