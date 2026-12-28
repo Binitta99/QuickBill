@@ -18,7 +18,6 @@ export default function Items() {
     await db.items.put({
       id: editing?.id ?? crypto.randomUUID(),
       shop_id: shopId(),
-      created_at: editing?.created_at ?? new Date().toISOString(),
       name: form.name.trim(),
       price_paise,
       unit: form.unit.trim() || 'piece',

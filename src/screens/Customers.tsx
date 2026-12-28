@@ -49,8 +49,7 @@ export default function Customers() {
         id: crypto.randomUUID(),
         shop_id: shopId(),
         name: name.trim(),
-        phone,
-        created_at: new Date().toISOString(),
+        phone: phone || null,
         not_synced: 1,
       })
       setName('')

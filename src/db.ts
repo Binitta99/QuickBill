@@ -8,7 +8,6 @@ export type Item = {
   unit: string
   favourite: boolean
   available_qty: number
-  created_at: string
   not_synced: number // 1 = not synced yet
 }
 
@@ -17,11 +16,10 @@ export type Customer = {
   shop_id: string
   name: string
   phone: string | null
-  created_at: string
   not_synced: number // 1 = not synced yet
 }
 
-// One line inside a bill
+// One item inside a bill (stored locally as array, synced as bill_items table)
 export type BillLine = {
   item_id: string
   name: string
@@ -33,14 +31,14 @@ export type BillLine = {
 export type Bill = {
   id: string
   shop_id: string
-  customer_id: string | null  // required only when payment_mode = 'credit'
-  lines: BillLine[]
+  customer_id: string | null  // only set when payment_mode = 'credit'
+  lines: BillLine[]           // stored locally; synced to bill_items table
   discount_paise: number
   total_paise: number
   payment_mode: 'cash' | 'upi' | 'credit'
-  created_by: string          // auth user id
+  created_by: string
   created_at: string
-  not_synced: number          // 1 = not synced yet
+  not_synced: number
 }
 
 export type Payment = {
@@ -51,14 +49,14 @@ export type Payment = {
   mode: 'cash' | 'upi'
   created_by: string
   created_at: string
-  not_synced: number          // 1 = not synced yet
+  not_synced: number
 }
 
 // Each row is one pending apply_stock_change RPC call
 export type StockOutboxEntry = {
-  id: string          // UUID sent as p_id to the RPC (idempotency key)
+  id: string
   item_id: string
-  quantity: number    // positive = restock, negative = correction
+  quantity: number
 }
 
 class DB extends Dexie {
@@ -84,7 +82,6 @@ class DB extends Dexie {
     })
 
     this.version(3).stores({
-      // Add shop_id index to items (was missing in v2)
       items: 'id, shop_id, not_synced',
     })
   }

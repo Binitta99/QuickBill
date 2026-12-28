@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase, shopId } from '../data'
 
-type UpiEntry = { label: string; phone: string }
+type UpiEntry = { id?: string; label: string; phone: string }
 const blankEntry = (): UpiEntry => ({ label: '', phone: '' })
 
 export default function Settings() {
@@ -10,16 +10,14 @@ export default function Settings() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
-  // Load existing upi_phones from Supabase on mount
+  // Load existing numbers from shop_upi_numbers table
   useEffect(() => {
     supabase
-      .from('shops')
-      .select('upi_phones')
-      .eq('id', shopId())
-      .single()
+      .from('shop_upi_numbers')
+      .select('id, label, phone')
+      .eq('shop_id', shopId())
       .then(({ data }) => {
-        const phones = data?.upi_phones as UpiEntry[] | null
-        if (phones && phones.length > 0) setEntries(phones)
+        if (data && data.length > 0) setEntries(data)
       })
   }, [])
 
@@ -40,7 +38,6 @@ export default function Settings() {
     e.preventDefault()
     const filled = entries.filter(e => e.phone.trim())
 
-    // Validate all filled entries
     for (const entry of filled) {
       const digits = entry.phone.replace(/\D/g, '')
       if (digits.length !== 10) {
@@ -49,27 +46,48 @@ export default function Settings() {
       }
     }
 
-    const toSave: UpiEntry[] = filled.map(e => ({
-      label: e.label.trim() || 'UPI',
-      phone: e.phone.replace(/\D/g, ''),
-    }))
-
     setSaving(true)
     setError('')
-    const { error: err } = await supabase
-      .from('shops')
-      .update({ upi_phones: toSave })
-      .eq('id', shopId())
+
+    const shop = shopId()
+
+    // Delete all existing entries for this shop, then re-insert
+    const { error: delErr } = await supabase
+      .from('shop_upi_numbers')
+      .delete()
+      .eq('shop_id', shop)
+
+    if (delErr) { setError(delErr.message); setSaving(false); return }
+
+    if (filled.length > 0) {
+      const toInsert = filled.map(e => ({
+        shop_id: shop,
+        label: e.label.trim() || 'UPI',
+        phone: e.phone.replace(/\D/g, ''),
+      }))
+
+      const { error: insErr } = await supabase
+        .from('shop_upi_numbers')
+        .insert(toInsert)
+
+      if (insErr) { setError(insErr.message); setSaving(false); return }
+    }
+
+    // Cache locally for offline WhatsApp reminders
+    localStorage.setItem('upiPhones', JSON.stringify(
+      filled.map(e => ({ label: e.label.trim() || 'UPI', phone: e.phone.replace(/\D/g, '') }))
+    ))
 
     setSaving(false)
-    if (err) {
-      setError(err.message)
-    } else {
-      // Cache locally for offline use (UpiQr component reads this)
-      localStorage.setItem('upiPhones', JSON.stringify(toSave))
-      setSaved(true)
-      setTimeout(() => setSaved(false), 3000)
-    }
+    setSaved(true)
+    setTimeout(() => setSaved(false), 3000)
+
+    // Reload fresh data with new ids
+    const { data } = await supabase
+      .from('shop_upi_numbers')
+      .select('id, label, phone')
+      .eq('shop_id', shop)
+    if (data) setEntries(data)
   }
 
   return (
@@ -89,7 +107,6 @@ export default function Settings() {
         </p>
 
         <form onSubmit={save}>
-          {/* Header row */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, marginBottom: 8 }}>
             <span style={{ fontSize: '0.8rem', color: 'var(--muted)', fontWeight: 600 }}>Label</span>
             <span style={{ fontSize: '0.8rem', color: 'var(--muted)', fontWeight: 600 }}>Phone (10 digits)</span>
