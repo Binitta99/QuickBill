@@ -7,14 +7,21 @@ export type Item = {
   unit: string
   favourite: boolean
   available_qty: number
-  not_synced: number
+  not_synced: number // 1 = not synced yet
 }
 
 export type Customer = {
   id: string
   name: string
   phone: string | null
-  not_synced: number
+  not_synced: number // 1 = not synced yet
+}
+
+// ID proof file: saved here first, then uploaded to the customer-ids bucket
+export type CustomerDoc = {
+  customer_id: string
+  file: Blob
+  uploaded?: number // 1 = uploaded
 }
 
 // One item inside a bill (stored locally as array, synced to bill_items table)
@@ -57,6 +64,7 @@ export type StockOutboxEntry = {
 class DB extends Dexie {
   items!: Table<Item, string>
   customers!: Table<Customer, string>
+  customerDocs!: Table<CustomerDoc, string>
   bills!: Table<Bill, string>
   payments!: Table<Payment, string>
   stockOutbox!: Table<StockOutboxEntry, string>
@@ -64,9 +72,7 @@ class DB extends Dexie {
   constructor() {
     super('quickbill-steps')
 
-    this.version(1).stores({
-      items: 'id, dirty',
-    })
+    this.version(1).stores({ items: 'id, dirty' })
 
     this.version(2).stores({
       items:       'id, not_synced',
@@ -78,14 +84,6 @@ class DB extends Dexie {
 
     this.version(3).stores({
       items: 'id, shop_id, not_synced',
-    })
-
-    this.version(4).stores({
-      // Remove shop_id index from items, customers, bills, payments
-      items:     'id, not_synced',
-      customers: 'id, not_synced',
-      bills:     'id, customer_id, payment_mode, created_at, not_synced',
-      payments:  'id, customer_id, created_at, not_synced',
     })
   }
 }

@@ -1,61 +1,102 @@
-import { useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
+import { shopId } from '../data'
+import { uploadDocs, openCloudDoc } from '../docsync'
 import { whatsappReminderUrl } from '../whatsapp'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
+const tooBig = (f?: File) => !!f && f.size > 2 * 1024 * 1024
+
+function openDoc(file: Blob) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(file)
+  a.target = '_blank'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+}
 
 export default function Customers() {
-  const customers = useLiveQuery(() => db.customers.toArray(), []) ?? []
-  const dues = useLiveQuery(async () => ({
+  const data = useLiveQuery(async () => ({
+    customers: await db.customers.toArray(),
     bills: await db.bills.where('payment_mode').equals('credit').toArray(),
     payments: await db.payments.toArray(),
+    docs: await db.customerDocs.toArray(),
   }), [])
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
+  const [address, setAddress] = useState('')
+  const [file, setFile] = useState<File>()
   const [search, setSearch] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [formError, setFormError] = useState('')
+  const [cloudDocError, setCloudDocError] = useState<{ customerId: string; message: string }>()
+
+  useEffect(() => {
+    uploadDocs()
+    window.addEventListener('online', uploadDocs)
+    return () => window.removeEventListener('online', uploadDocs)
+  }, [])
+
+  if (!data) return <p>Loading…</p>
+  const { customers, bills, payments, docs } = data
 
   const query = search.trim().toLowerCase()
   const shown = customers
     .filter(c => c.name.toLowerCase().includes(query) || (c.phone ?? '').includes(query))
     .sort((a, b) => a.name.localeCompare(b.name))
+  const pending = (id: string) =>
+    bills.filter(b => b.customer_id === id).reduce((s, b) => s + b.total_paise, 0) -
+    payments.filter(p => p.customer_id === id).reduce((s, p) => s + p.amount_paise, 0)
 
-  // pending = total of credit bills minus payments received
-  const pending = (id: string) => {
-    if (!dues) return 0
-    return dues.bills.filter(b => b.customer_id === id).reduce((s, b) => s + b.total_paise, 0) -
-      dues.payments.filter(p => p.customer_id === id).reduce((s, p) => s + p.amount_paise, 0)
-  }
-
-  async function add(e: { preventDefault(): void }) {
+  async function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    const form = e.currentTarget
     if (!name.trim()) return alert('Enter a name.')
-    if (phone.length !== 10) {
-      setFormError('Enter a 10-digit phone number.')
-      return
-    }
-    if (customers.some(c => c.phone === phone)) {
-      setFormError('This phone number already exists.')
-      return
-    }
+    if (phone.length !== 10) return alert('Enter a 10-digit phone number.')
+    if (customers.some(c => c.phone === phone)) return alert('This phone number already exists.')
+    if (tooBig(file)) return alert('The file must be under 2 MB.')
 
-    setSaving(true)
-    setFormError('')
+    const id = crypto.randomUUID()
     try {
-      await db.customers.add({
-        id: crypto.randomUUID(),
-        name: name.trim(),
-        phone: phone || null,
-        not_synced: 1,
+      await db.transaction('rw', db.customers, db.customerDocs, async () => {
+        await db.customers.add({
+          id,
+          shop_id: shopId(),
+          name: name.trim(),
+          phone,
+          address: address.trim(),
+          created_at: new Date().toISOString(),
+          not_synced: 1,
+        })
+        if (file) await db.customerDocs.put({ customer_id: id, file })
       })
       setName('')
       setPhone('')
+      setAddress('')
+      setFile(undefined)
+      form.reset()
+      uploadDocs()
     } catch (err) {
       alert((err as Error).message)
     }
-    setSaving(false)
+  }
+
+  async function attach(id: string, f?: File) {
+    if (!f) return
+    if (tooBig(f)) return alert('The file must be under 2 MB.')
+    await db.customerDocs.put({ customer_id: id, file: f })
+    uploadDocs()
+  }
+
+  async function viewCloudDoc(customerId: string) {
+    setCloudDocError(undefined)
+    const result = await openCloudDoc(customerId)
+    if (result === 'missing') {
+      setCloudDocError({ customerId, message: 'No uploaded ID found.' })
+    } else if (result === 'error') {
+      setCloudDocError({ customerId, message: 'Could not load the ID. Check your connection and try again.' })
+    } else if (result === 'blocked') {
+      setCloudDocError({ customerId, message: 'Allow pop-ups to view the ID.' })
+    }
   }
 
   return (
@@ -63,43 +104,61 @@ export default function Customers() {
       <h2>Customers</h2>
 
       <form onSubmit={add}>
-        <input aria-label="Customer name" placeholder="Name" required
-          value={name} onChange={e => setName(e.target.value)} />{' '}
-        <input type="tel" inputMode="numeric" aria-label="Phone number" placeholder="Phone no"
-          aria-invalid={!!formError} aria-describedby={formError ? 'customer-form-error' : undefined}
-          value={phone} onChange={e => {
-            setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))
-            setFormError('')
-          }} />{' '}
-        <button disabled={saving}>Add customer</button>
-        {formError && <p id="customer-form-error" className="form-error" role="alert">{formError}</p>}
+        <p><input aria-label="Customer name" placeholder="Name" required
+          value={name} onChange={e => setName(e.target.value)} /></p>
+        <p><input type="tel" inputMode="numeric" aria-label="Phone number" placeholder="Phone no" required
+          value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} /></p>
+        <p><input type="text" aria-label="Address" placeholder="Address"
+          value={address} onChange={e => setAddress(e.target.value)} /></p>
+        <p><label>ID proof (photo or PDF){' '}
+          <input type="file" accept="image/*,application/pdf"
+            onChange={e => setFile(e.target.files?.[0])} /></label></p>
+        <button>Add customer</button>
       </form>
 
-      <p>
-        <input type="search" aria-label="Search customers" placeholder="Search by name or phone"
-          value={search} onChange={e => setSearch(e.target.value)} />
-      </p>
+      <p><input type="search" aria-label="Search customers" placeholder="Search by name or phone"
+        value={search} onChange={e => setSearch(e.target.value)} /></p>
 
-      {shown.length === 0 ? (
-        <p>No customers found.</p>
-      ) : (
+      {shown.length === 0 ? <p>No customers found.</p> : (
         <div className="sheet">
           <table>
             <thead>
-              <tr><th>Name</th><th>Phone no</th><th>Pending amount</th><th>Reminder</th></tr>
+              <tr><th>Name</th><th>Phone no</th><th>Address</th><th>ID proof</th><th>Pending amount</th><th>Reminder</th></tr>
             </thead>
             <tbody>
               {shown.map(c => {
-                const bal = pending(c.id)
+                const doc = docs.find(d => d.customer_id === c.id)
+                const balance = pending(c.id)
                 return (
                   <tr key={c.id}>
                     <td>{c.name}</td>
                     <td>{c.phone ?? '—'}</td>
-                    <td>{dues ? rupees(bal) : '…'}</td>
+                    <td>{c.address || '—'}</td>
                     <td>
-                      {c.phone && bal > 0 ? (
+                      {doc ? (
+                        <>
+                          <button type="button" aria-label={`View ID of ${c.name}`}
+                            onClick={() => openDoc(doc.file)}>View</button>
+                          <small>{doc.uploaded ? ' ☁ Uploaded' : ' Waiting to upload'}</small>
+                        </>
+                      ) : (
+                        <>
+                          <input type="file" accept="image/*,application/pdf"
+                            aria-label={`Upload ID of ${c.name}`}
+                            onChange={e => attach(c.id, e.target.files?.[0])} />
+                          <button type="button" aria-label={`View cloud copy of ID of ${c.name}`}
+                            onClick={() => viewCloudDoc(c.id)}>View</button>
+                          {cloudDocError?.customerId === c.id && (
+                            <p className="form-error" role="alert">{cloudDocError.message}</p>
+                          )}
+                        </>
+                      )}
+                    </td>
+                    <td>{rupees(balance)}</td>
+                    <td>
+                      {c.phone && balance > 0 ? (
                         <a
-                          href={whatsappReminderUrl(c.phone, c.name, bal)}
+                          href={whatsappReminderUrl(c.phone, c.name, balance)}
                           target="_blank"
                           rel="noopener noreferrer"
                           aria-label={`Send WhatsApp reminder to ${c.name}`}
