@@ -14,6 +14,7 @@ export default function NewBill() {
   const navigate = useNavigate()
   const items = useLiveQuery(() => db.items.filter(i => i.shop_id === shopId()).toArray(), []) ?? []
   const customers = useLiveQuery(() => db.customers.filter(c => c.shop_id === shopId()).toArray(), []) ?? []
+  const unsynced = useLiveQuery(() => db.bills.filter(b => b.shop_id === shopId() && b.not_synced === 1).toArray(), []) ?? []
   const [rows, setRows] = useState<Row[]>([newRow()])
   const [search, setSearch] = useState('')
   const [discount, setDiscount] = useState('')
@@ -53,6 +54,18 @@ export default function NewBill() {
   const subtotal = filled.reduce((sum, r) => sum + amount(r), 0)
   const discountPaise = Math.min(subtotal, Math.max(0, Math.round((Number(discount) || 0) * 100)))
   const total = subtotal - discountPaise
+
+  // stock on record, minus bills on this device that haven't synced yet
+  const stockLeft = (item: Item) => Math.max(0, Number((Number(item.available_qty ?? 0) - unsynced
+    .flatMap(b => b.lines)
+    .filter(l => l.item_id === item.id)
+    .reduce((s, l) => s + l.quantity, 0)).toFixed(3)))
+  const inBill = (id: string) => filled
+    .filter(r => r.itemId === id)
+    .reduce((s, r) => s + (Number(r.qty) || 0), 0)
+  const overStock = filled
+    .map(r => find(r.itemId))
+    .find(i => i && inBill(i.id) > stockLeft(i) + 0.000001)
 
   const customerOk = mode !== 'credit'
     || (choice === 'new' ? !custNameError && !phoneError : choice !== '')
@@ -281,6 +294,12 @@ export default function NewBill() {
             </>
           )}
         </>
+      )}
+
+      {overStock && (
+        <p className="form-error" role="alert">
+          ⚠ Only {stockLeft(overStock)} {overStock.unit} of {overStock.name} in stock.
+        </p>
       )}
 
       <p role="status">
