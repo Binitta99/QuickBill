@@ -1,48 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useParams, Link } from 'react-router-dom'
 import { db } from '../db'
-import { shopId, supabase } from '../data'
 import UpiQr from '../components/UpiQr'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
 
 export default function BillView() {
   const { id = '' } = useParams()
-  const [shopPhone, setShopPhone] = useState(() => localStorage.getItem('shopPhone') || '')
+  const [shopPhone] = useState('')
   const data = useLiveQuery(async () => {
     const bill = await db.bills.get(id)
     const customer = bill?.customer_id ? await db.customers.get(bill.customer_id) : undefined
     return { bill, customer }
   }, [id])
-
-  useEffect(() => {
-    if (!navigator.onLine || !shopId()) return
-    let active = true
-
-    async function loadShopPhone() {
-      try {
-        const { data: shopData, error } = await supabase
-          .from('shops')
-          .select('phone')
-          .eq('id', shopId())
-          .single()
-        if (error) {
-          console.error('[bill] shop phone lookup failed:', error.message)
-          return
-        }
-        const phone = shopData.phone ?? ''
-        localStorage.setItem('shopPhone', phone)
-        if (active) setShopPhone(phone)
-      } catch (error) {
-        console.error('[bill] shop phone lookup failed:', error)
-      }
-    }
-
-    void loadShopPhone()
-
-    return () => { active = false }
-  }, [])
 
   if (!data) return <p>Loading…</p>
   const { bill, customer } = data

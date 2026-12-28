@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
 import { db, type Item, type Bill } from '../db'
-import { shopId } from '../data'
 import UpiQr from '../components/UpiQr'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
@@ -12,9 +11,9 @@ const payModes = [['cash', '💵', 'Cash'], ['upi', '📱', 'UPI'], ['credit', '
 
 export default function NewBill() {
   const navigate = useNavigate()
-  const items = useLiveQuery(() => db.items.filter(i => i.shop_id === shopId()).toArray(), []) ?? []
-  const customers = useLiveQuery(() => db.customers.filter(c => c.shop_id === shopId()).toArray(), []) ?? []
-  const unsynced = useLiveQuery(() => db.bills.filter(b => b.shop_id === shopId() && b.not_synced === 1).toArray(), []) ?? []
+  const items = useLiveQuery(() => db.items.toArray(), []) ?? []
+  const customers = useLiveQuery(() => db.customers.toArray(), []) ?? []
+  const unsynced = useLiveQuery(() => db.bills.where('not_synced').equals(1).toArray(), []) ?? []
   const [rows, setRows] = useState<Row[]>([newRow()])
   const [search, setSearch] = useState('')
   const [discount, setDiscount] = useState('')
@@ -115,13 +114,12 @@ export default function NewBill() {
         if (isNewCustomer) {
           customerId = crypto.randomUUID()
           await db.customers.add({
-            id: customerId, shop_id: shopId(), name: custName.trim(),
+            id: customerId, name: custName.trim(),
             phone, not_synced: 1,
           })
         }
         await db.bills.add({
           id,
-          shop_id: shopId(),
           customer_id: customerId,
           lines: filled.map(r => {
             const item = find(r.itemId)!

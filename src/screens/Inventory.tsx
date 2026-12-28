@@ -1,15 +1,11 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Item } from '../db'
-import { shopId } from '../data'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
 
 export default function Inventory() {
-  const items = useLiveQuery(
-    () => db.items.filter(i => i.shop_id === shopId()).toArray(),
-    []
-  ) ?? []
+  const items = useLiveQuery(() => db.items.toArray(), []) ?? []
 
   const outbox = useLiveQuery(() => db.stockOutbox.toArray(), []) ?? []
 

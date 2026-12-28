@@ -7,30 +7,28 @@ let isSyncing = false
 // ── Main entry points ─────────────────────────────────────────────────────────
 
 export async function pullSync() {
-  const shop = shopId()
-  if (!shop) return
+  if (!shopId()) return   // not logged in
   if (isSyncing) return
   isSyncing = true
   try {
-    await pullItems(shop)
-    await pullCustomers(shop)
-    await pullBills(shop)
-    await pullPayments(shop)
+    await pullItems()
+    await pullCustomers()
+    await pullBills()
+    await pullPayments()
   } finally {
     isSyncing = false
   }
 }
 
 export async function pushSync() {
-  const shop = shopId()
-  if (!shop) return
+  if (!shopId()) return
   if (isSyncing) return
   isSyncing = true
   try {
-    await pushItems(shop)
-    await pushCustomers(shop)
-    await pushBills(shop)
-    await pushPayments(shop)
+    await pushItems()
+    await pushCustomers()
+    await pushBills()
+    await pushPayments()
     await drainStockOutbox()
   } finally {
     isSyncing = false
@@ -38,8 +36,7 @@ export async function pushSync() {
 }
 
 export async function fullSync() {
-  const shop = shopId()
-  if (!shop) return
+  if (!shopId()) return
   if (isSyncing) return
   await pullSync()
   await pushSync()
@@ -47,11 +44,10 @@ export async function fullSync() {
 
 // ── Pull ──────────────────────────────────────────────────────────────────────
 
-async function pullItems(shop: string) {
+async function pullItems() {
   const { data, error } = await supabase
     .from('items')
-    .select('id, shop_id, name, price_paise, unit, favourite, available_qty')
-    .eq('shop_id', shop)
+    .select('id, name, price_paise, unit, favourite, available_qty')
 
   if (error) { console.error('[sync] pullItems failed:', error.message); return }
 
@@ -59,11 +55,10 @@ async function pullItems(shop: string) {
   console.log(`[sync] pulled ${data.length} items`)
 }
 
-async function pullCustomers(shop: string) {
+async function pullCustomers() {
   const { data, error } = await supabase
     .from('customers')
-    .select('id, shop_id, name, phone')
-    .eq('shop_id', shop)
+    .select('id, name, phone')
 
   if (error) { console.error('[sync] pullCustomers failed:', error.message); return }
 
@@ -71,30 +66,26 @@ async function pullCustomers(shop: string) {
   console.log(`[sync] pulled ${data.length} customers`)
 }
 
-async function pullBills(shop: string) {
-  // Fetch bills with their items joined from bill_items table
+async function pullBills() {
   const { data, error } = await supabase
     .from('bills')
     .select(`
-      id, shop_id, customer_id, discount_paise, total_paise,
+      id, customer_id, discount_paise, total_paise,
       payment_mode, created_by, created_at,
       bill_items ( item_id, name, unit, price_paise, quantity )
     `)
-    .eq('shop_id', shop)
 
   if (error) { console.error('[sync] pullBills failed:', error.message); return }
 
   await db.bills.bulkPut(
     data.map(row => ({
       id: row.id,
-      shop_id: row.shop_id,
       customer_id: row.customer_id,
       discount_paise: row.discount_paise,
       total_paise: row.total_paise,
       payment_mode: row.payment_mode,
       created_by: row.created_by,
       created_at: row.created_at,
-      // bill_items comes back as an array from the join
       lines: (row.bill_items as { item_id: string; name: string; unit: string; price_paise: number; quantity: number }[]) ?? [],
       not_synced: 0,
     }))
@@ -103,11 +94,10 @@ async function pullBills(shop: string) {
   console.log(`[sync] pulled ${data.length} bills`)
 }
 
-async function pullPayments(shop: string) {
+async function pullPayments() {
   const { data, error } = await supabase
     .from('payments')
-    .select('id, shop_id, customer_id, amount_paise, mode, created_by, created_at')
-    .eq('shop_id', shop)
+    .select('id, customer_id, amount_paise, mode, created_by, created_at')
 
   if (error) { console.error('[sync] pullPayments failed:', error.message); return }
 
@@ -117,15 +107,10 @@ async function pullPayments(shop: string) {
 
 // ── Push ──────────────────────────────────────────────────────────────────────
 
-async function pushItems(shop: string) {
-  const dirty = await db.items
-    .where('not_synced').equals(1)
-    .filter(i => i.shop_id === shop)
-    .toArray()
-
+async function pushItems() {
+  const dirty = await db.items.where('not_synced').equals(1).toArray()
   if (dirty.length === 0) return
 
-  // Strip local-only fields before uploading
   const rows = dirty.map(({ available_qty: _aq, not_synced: _ns, ...rest }) => rest)
 
   const { error } = await supabase
@@ -138,12 +123,8 @@ async function pushItems(shop: string) {
   console.log(`[sync] pushed ${dirty.length} items`)
 }
 
-async function pushCustomers(shop: string) {
-  const dirty = await db.customers
-    .where('not_synced').equals(1)
-    .filter(c => c.shop_id === shop)
-    .toArray()
-
+async function pushCustomers() {
+  const dirty = await db.customers.where('not_synced').equals(1).toArray()
   if (dirty.length === 0) return
 
   const rows = dirty.map(({ not_synced: _ns, ...rest }) => rest)
@@ -158,15 +139,11 @@ async function pushCustomers(shop: string) {
   console.log(`[sync] pushed ${dirty.length} customers`)
 }
 
-async function pushBills(shop: string) {
-  const dirty = await db.bills
-    .where('not_synced').equals(1)
-    .filter(b => b.shop_id === shop)
-    .toArray()
-
+async function pushBills() {
+  const dirty = await db.bills.where('not_synced').equals(1).toArray()
   if (dirty.length === 0) return
 
-  // Push bills first (without lines — lines go to bill_items)
+  // Push bills without lines
   const billRows = dirty.map(({ not_synced: _ns, lines: _l, ...rest }) => rest)
 
   const { error: billError } = await supabase
@@ -175,7 +152,7 @@ async function pushBills(shop: string) {
 
   if (billError) { console.error('[sync] pushBills failed:', billError.message); return }
 
-  // Push bill_items for each bill
+  // Push bill_items
   const itemRows = dirty.flatMap(b =>
     b.lines.map(line => ({
       bill_id: b.id,
@@ -199,12 +176,8 @@ async function pushBills(shop: string) {
   console.log(`[sync] pushed ${dirty.length} bills with ${itemRows.length} items`)
 }
 
-async function pushPayments(shop: string) {
-  const dirty = await db.payments
-    .where('not_synced').equals(1)
-    .filter(p => p.shop_id === shop)
-    .toArray()
-
+async function pushPayments() {
+  const dirty = await db.payments.where('not_synced').equals(1).toArray()
   if (dirty.length === 0) return
 
   const rows = dirty.map(({ not_synced: _ns, ...rest }) => rest)
@@ -260,9 +233,7 @@ export async function triggerPush() {
   await pushSync()
   const after = await countDirty()
 
-  if (before > 0 && after === 0) {
-    notifySyncComplete()
-  }
+  if (before > 0 && after === 0) notifySyncComplete()
 }
 
 async function triggerFull() {
@@ -270,9 +241,7 @@ async function triggerFull() {
   await fullSync()
   const after = await countDirty()
 
-  if (before > 0 && after === 0) {
-    notifySyncComplete()
-  }
+  if (before > 0 && after === 0) notifySyncComplete()
 }
 
 async function countDirty(): Promise<number> {

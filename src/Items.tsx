@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Item } from './db'
-import { shopId } from './data'
 
 const blank = { name: '', price: '', unit: 'piece', favourite: false }
 
@@ -17,7 +16,6 @@ export default function Items() {
 
     await db.items.put({
       id: editing?.id ?? crypto.randomUUID(),
-      shop_id: shopId(),
       name: form.name.trim(),
       price_paise,
       unit: form.unit.trim() || 'piece',

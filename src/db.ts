@@ -2,24 +2,22 @@ import Dexie, { type Table } from 'dexie'
 
 export type Item = {
   id: string
-  shop_id: string
   name: string
   price_paise: number
   unit: string
   favourite: boolean
   available_qty: number
-  not_synced: number // 1 = not synced yet
+  not_synced: number
 }
 
 export type Customer = {
   id: string
-  shop_id: string
   name: string
   phone: string | null
-  not_synced: number // 1 = not synced yet
+  not_synced: number
 }
 
-// One item inside a bill (stored locally as array, synced as bill_items table)
+// One item inside a bill (stored locally as array, synced to bill_items table)
 export type BillLine = {
   item_id: string
   name: string
@@ -30,9 +28,8 @@ export type BillLine = {
 
 export type Bill = {
   id: string
-  shop_id: string
-  customer_id: string | null  // only set when payment_mode = 'credit'
-  lines: BillLine[]           // stored locally; synced to bill_items table
+  customer_id: string | null
+  lines: BillLine[]
   discount_paise: number
   total_paise: number
   payment_mode: 'cash' | 'upi' | 'credit'
@@ -43,7 +40,6 @@ export type Bill = {
 
 export type Payment = {
   id: string
-  shop_id: string
   customer_id: string
   amount_paise: number
   mode: 'cash' | 'upi'
@@ -52,7 +48,6 @@ export type Payment = {
   not_synced: number
 }
 
-// Each row is one pending apply_stock_change RPC call
 export type StockOutboxEntry = {
   id: string
   item_id: string
@@ -83,6 +78,14 @@ class DB extends Dexie {
 
     this.version(3).stores({
       items: 'id, shop_id, not_synced',
+    })
+
+    this.version(4).stores({
+      // Remove shop_id index from items, customers, bills, payments
+      items:     'id, not_synced',
+      customers: 'id, not_synced',
+      bills:     'id, customer_id, payment_mode, created_at, not_synced',
+      payments:  'id, customer_id, created_at, not_synced',
     })
   }
 }

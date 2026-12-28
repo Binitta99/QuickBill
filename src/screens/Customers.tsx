@@ -1,16 +1,15 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
-import { shopId } from '../data'
 import { whatsappReminderUrl } from '../whatsapp'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
 
 export default function Customers() {
-  const customers = useLiveQuery(() => db.customers.filter(c => c.shop_id === shopId()).toArray(), []) ?? []
+  const customers = useLiveQuery(() => db.customers.toArray(), []) ?? []
   const dues = useLiveQuery(async () => ({
-    bills: await db.bills.filter(b => b.shop_id === shopId() && b.payment_mode === 'credit').toArray(),
-    payments: await db.payments.filter(p => p.shop_id === shopId()).toArray(),
+    bills: await db.bills.where('payment_mode').equals('credit').toArray(),
+    payments: await db.payments.toArray(),
   }), [])
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
@@ -47,7 +46,6 @@ export default function Customers() {
     try {
       await db.customers.add({
         id: crypto.randomUUID(),
-        shop_id: shopId(),
         name: name.trim(),
         phone: phone || null,
         not_synced: 1,

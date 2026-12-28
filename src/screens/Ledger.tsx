@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
 import { db } from '../db'
-import { shopId } from '../data'
 import { whatsappReminderUrl } from '../whatsapp'
 import UpiQr from '../components/UpiQr'
 
@@ -13,9 +12,9 @@ const td = { textAlign: 'left', padding: 8, borderBottom: '1px solid #eee' } as 
 
 export default function Ledger() {
   const data = useLiveQuery(async () => ({
-    customers: await db.customers.filter(c => c.shop_id === shopId()).toArray(),
-    bills: await db.bills.filter(b => b.shop_id === shopId() && b.payment_mode === 'credit').toArray(),
-    payments: await db.payments.filter(p => p.shop_id === shopId()).toArray(),
+    customers: await db.customers.toArray(),
+    bills: await db.bills.where('payment_mode').equals('credit').toArray(),
+    payments: await db.payments.toArray(),
   }), [])
   const [selected, setSelected] = useState('')
   const [amount, setAmount] = useState('')
@@ -52,7 +51,6 @@ export default function Ledger() {
     try {
       await db.payments.add({
         id: crypto.randomUUID(),
-        shop_id: shopId(),
         customer_id: selected,
         amount_paise,
         mode,

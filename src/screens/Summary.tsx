@@ -1,6 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Bill } from '../db'
-import { shopId } from '../data'
 
 const toRupees = (paise: number) => `₹${(paise / 100).toFixed(2)}`
 const toRaw = (paise: number) => (paise / 100).toFixed(2)
@@ -47,9 +46,9 @@ export default function Summary() {
 
   const data = useLiveQuery(async () => {
     const [todayBills, allCreditBills, allPayments] = await Promise.all([
-      db.bills.filter(b => b.shop_id === shopId() && localDay(b.created_at) === today).toArray(),
-      db.bills.filter(b => b.shop_id === shopId() && b.payment_mode === 'credit').toArray(),
-      db.payments.filter(p => p.shop_id === shopId()).toArray(),
+      db.bills.filter(b => localDay(b.created_at) === today).toArray(),
+      db.bills.where('payment_mode').equals('credit').toArray(),
+      db.payments.toArray(),
     ])
     todayBills.sort((a, b) => a.created_at.localeCompare(b.created_at))
     return { todayBills, allCreditBills, allPayments }

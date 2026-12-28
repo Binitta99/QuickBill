@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Item } from '../db'
-import { shopId } from '../data'
 import { notifyStockUpdated } from '../notify'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
@@ -37,12 +36,7 @@ type EditState = {
 // ── Main component ────────────────────────────────────────────────────────────
 
 export default function Items() {
-  const shop = shopId()  // capture once — passed as dep to useLiveQuery
-
-  const items = useLiveQuery(
-    () => db.items.where('shop_id').equals(shop).toArray(),
-    [shop]
-  ) ?? []
+  const items = useLiveQuery(() => db.items.toArray(), []) ?? []
 
   const outbox = useLiveQuery(() => db.stockOutbox.toArray(), []) ?? []
 
@@ -76,7 +70,6 @@ export default function Items() {
       await db.items.bulkPut(
         filled.map(r => ({
           id: crypto.randomUUID(),
-          shop_id: shop,
           name: r.name.trim(),
           price_paise: Math.round(Number(r.price) * 100),
           unit: r.unit,
