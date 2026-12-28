@@ -31,10 +31,14 @@ export default function Customers() {
   const [cloudDocError, setCloudDocError] = useState<{ customerId: string; message: string }>()
 
   useEffect(() => {
-    uploadDocs()
-    window.addEventListener('online', uploadDocs)
-    return () => window.removeEventListener('online', uploadDocs)
+    const handleOnline = () => { void uploadDocs() }
+    window.addEventListener('online', handleOnline)
+    return () => window.removeEventListener('online', handleOnline)
   }, [])
+
+  useEffect(() => {
+    if (data) void uploadDocs()
+  }, [data])
 
   if (!data) return <p>Loading…</p>
   const { customers, bills, payments, docs } = data

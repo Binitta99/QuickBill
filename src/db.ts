@@ -12,8 +12,11 @@ export type Item = {
 
 export type Customer = {
   id: string
+  shop_id?: string
   name: string
   phone: string | null
+  address?: string
+  created_at?: string
   not_synced: number // 1 = not synced yet
 }
 
@@ -84,6 +87,24 @@ class DB extends Dexie {
 
     this.version(3).stores({
       items: 'id, shop_id, not_synced',
+    })
+
+    this.version(4).stores({
+      items:        'id, not_synced',
+      customers:    'id, not_synced',
+      bills:        'id, customer_id, payment_mode, created_at, not_synced',
+      payments:     'id, customer_id, created_at, not_synced',
+      stockOutbox:  'id, item_id',
+    })
+
+    // Add customerDocs after version 4 so existing version-4 databases receive the store.
+    this.version(5).stores({
+      items:        'id, not_synced',
+      customers:    'id, not_synced',
+      bills:        'id, customer_id, payment_mode, created_at, not_synced',
+      payments:     'id, customer_id, created_at, not_synced',
+      stockOutbox:  'id, item_id',
+      customerDocs: 'customer_id',
     })
   }
 }

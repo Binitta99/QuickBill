@@ -62,7 +62,7 @@ async function pullCustomers() {
 
   if (error) { console.error('[sync] pullCustomers failed:', error.message); return }
 
-  await db.customers.bulkPut(data.map(row => ({ ...row, not_synced: 0 })))
+  await db.customers.bulkPut(data.map(row => ({ ...row, shop_id: shopId(), not_synced: 0 })))
   console.log(`[sync] pulled ${data.length} customers`)
 }
 
@@ -127,7 +127,7 @@ async function pushCustomers() {
   const dirty = await db.customers.where('not_synced').equals(1).toArray()
   if (dirty.length === 0) return
 
-  const rows = dirty.map(({ not_synced: _ns, ...rest }) => rest)
+  const rows = dirty.map(({ id, name, phone }) => ({ id, name, phone }))
 
   const { error } = await supabase
     .from('customers')

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
 import { db, type Item, type Bill } from '../db'
+import { shopId } from '../data'
 import UpiQr from '../components/UpiQr'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
@@ -114,7 +115,7 @@ export default function NewBill() {
         if (isNewCustomer) {
           customerId = crypto.randomUUID()
           await db.customers.add({
-            id: customerId, name: custName.trim(),
+            id: customerId, shop_id: shopId(), name: custName.trim(),
             phone, not_synced: 1,
           })
         }
