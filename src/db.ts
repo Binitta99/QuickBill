@@ -12,6 +12,7 @@ export type Item = {
 
 export type Customer = {
   id: string
+  shop_id?: string
   name: string
   phone: string | null
   address?: string          // optional — added by teammate
@@ -36,6 +37,7 @@ export type BillLine = {
 
 export type Bill = {
   id: string
+  shop_id?: string
   customer_id: string | null
   lines: BillLine[]
   discount_paise: number

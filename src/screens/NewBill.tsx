@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
 import { db, type Item, type Bill } from '../db'
+import { shopId } from '../data'
 import UpiQr from '../components/UpiQr'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
@@ -71,7 +72,7 @@ export default function NewBill() {
   const customerOk = mode !== 'credit'
     || (choice === 'new' ? !custNameError && !phoneError : choice !== '')
   const valid = filled.length > 0 && filled.every(r => find(r.itemId) && Number(r.qty) > 0)
-    && customerOk
+    && customerOk && !overStock
 
   const update = (key: string, change: Partial<Row>) =>
     setRows(rs => rs.map(r => r.key === key ? { ...r, ...change } : r))
@@ -116,13 +117,14 @@ export default function NewBill() {
         if (isNewCustomer) {
           customerId = crypto.randomUUID()
           await db.customers.add({
-            id: customerId, name: custName.trim(),
+            id: customerId, shop_id: shopId(), name: custName.trim(),
             phone, address: custAddress.trim() || undefined, not_synced: 1,
           })
           if (custFile) await db.customerDocs.put({ customer_id: customerId, file: custFile })
         }
         await db.bills.add({
           id,
+          shop_id: shopId(),
           customer_id: customerId,
           lines: filled.map(r => {
             const item = find(r.itemId)!
@@ -293,16 +295,13 @@ export default function NewBill() {
               </p>
               <p>
                 <label>Address{' '}
-                  <input type="text" aria-label="Customer address"
-                    placeholder="Address (optional)"
-                    value={custAddress}
+                  <input type="text" placeholder="Address (optional)" value={custAddress}
                     onChange={e => setCustAddress(e.target.value)} />
                 </label>
               </p>
               <p>
                 <label>ID proof (photo or PDF){' '}
                   <input type="file" accept="image/*,application/pdf"
-                    aria-label="Customer ID proof"
                     onChange={e => setCustFile(e.target.files?.[0])} />
                 </label>
               </p>
@@ -318,13 +317,13 @@ export default function NewBill() {
       )}
 
       <p role="status">
-        {valid ? ''
+        {valid || overStock ? ''
           : filled.length === 0 ? 'Select an item.'
           : !customerOk ? 'For credit, choose a customer or enter a name and 10-digit phone.'
           : 'Check the item quantities.'}
       </p>
 
-      {mode === 'upi' && total > 0 && <UpiQr key={total} paise={total} />}
+      {mode === 'upi' && total > 0 && !overStock && <UpiQr key={total} paise={total} />}
 
       <button type="button" className="primary" disabled={!valid || saving} onClick={save}>Save bill</button>
     </section>
