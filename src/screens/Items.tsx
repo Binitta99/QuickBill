@@ -82,7 +82,6 @@ export default function Items() {
           unit: r.unit,
           favourite: r.favourite,
           available_qty: 0,
-          created_at: new Date().toISOString(),
           not_synced: 1,
         }))
       )

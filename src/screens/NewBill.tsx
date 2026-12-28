@@ -116,7 +116,7 @@ export default function NewBill() {
           customerId = crypto.randomUUID()
           await db.customers.add({
             id: customerId, shop_id: shopId(), name: custName.trim(),
-            phone, created_at: now, not_synced: 1,
+            phone, not_synced: 1,
           })
         }
         await db.bills.add({

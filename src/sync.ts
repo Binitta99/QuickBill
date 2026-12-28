@@ -6,14 +6,11 @@ let isSyncing = false
 
 // ── Main entry points ─────────────────────────────────────────────────────────
 
-// Pull: download items, customers, bills and payments from Supabase into Dexie.
-// Runs after login and when the browser comes back online.
 export async function pullSync() {
   const shop = shopId()
   if (!shop) return
   if (isSyncing) return
   isSyncing = true
-
   try {
     await pullItems(shop)
     await pullCustomers(shop)
@@ -24,17 +21,12 @@ export async function pullSync() {
   }
 }
 
-// Push: upload all dirty local rows to Supabase.
-// Runs when the browser comes back online, after pull.
 export async function pushSync() {
   const shop = shopId()
   if (!shop) return
   if (isSyncing) return
   isSyncing = true
-
   try {
-    // Order matters: items and customers must exist on the server
-    // before bills and payments that reference them are uploaded.
     await pushItems(shop)
     await pushCustomers(shop)
     await pushBills(shop)
@@ -45,12 +37,10 @@ export async function pushSync() {
   }
 }
 
-// Full sync: pull first, then push.
 export async function fullSync() {
   const shop = shopId()
   if (!shop) return
   if (isSyncing) return
-
   await pullSync()
   await pushSync()
 }
@@ -60,58 +50,52 @@ export async function fullSync() {
 async function pullItems(shop: string) {
   const { data, error } = await supabase
     .from('items')
-    .select('id, shop_id, name, price_paise, unit, favourite, available_qty, created_at')
+    .select('id, shop_id, name, price_paise, unit, favourite, available_qty')
     .eq('shop_id', shop)
 
-  if (error) {
-    console.error('[sync] pullItems failed:', error.message)
-    return
-  }
+  if (error) { console.error('[sync] pullItems failed:', error.message); return }
 
-  // Rows from the server are clean — mark not_synced: 0
-  // bulkPut overwrites any local row with the same id (last write wins)
-  await db.items.bulkPut(
-    data.map(row => ({ ...row, not_synced: 0 }))
-  )
-
+  await db.items.bulkPut(data.map(row => ({ ...row, not_synced: 0 })))
   console.log(`[sync] pulled ${data.length} items`)
 }
 
 async function pullCustomers(shop: string) {
   const { data, error } = await supabase
     .from('customers')
-    .select('id, shop_id, name, phone, created_at')
+    .select('id, shop_id, name, phone')
     .eq('shop_id', shop)
 
-  if (error) {
-    console.error('[sync] pullCustomers failed:', error.message)
-    return
-  }
+  if (error) { console.error('[sync] pullCustomers failed:', error.message); return }
 
-  await db.customers.bulkPut(
-    data.map(row => ({ ...row, not_synced: 0 }))
-  )
-
+  await db.customers.bulkPut(data.map(row => ({ ...row, not_synced: 0 })))
   console.log(`[sync] pulled ${data.length} customers`)
 }
 
 async function pullBills(shop: string) {
+  // Fetch bills with their items joined from bill_items table
   const { data, error } = await supabase
     .from('bills')
-    .select('id, shop_id, customer_id, lines, discount_paise, total_paise, payment_mode, created_by, created_at')
+    .select(`
+      id, shop_id, customer_id, discount_paise, total_paise,
+      payment_mode, created_by, created_at,
+      bill_items ( item_id, name, unit, price_paise, quantity )
+    `)
     .eq('shop_id', shop)
 
-  if (error) {
-    console.error('[sync] pullBills failed:', error.message)
-    return
-  }
+  if (error) { console.error('[sync] pullBills failed:', error.message); return }
 
   await db.bills.bulkPut(
     data.map(row => ({
-      ...row,
-      // Supabase returns jsonb as a string when selected via REST —
-      // parse it if needed so bill.lines is always a proper array in Dexie
-      lines: typeof row.lines === 'string' ? JSON.parse(row.lines) : row.lines,
+      id: row.id,
+      shop_id: row.shop_id,
+      customer_id: row.customer_id,
+      discount_paise: row.discount_paise,
+      total_paise: row.total_paise,
+      payment_mode: row.payment_mode,
+      created_by: row.created_by,
+      created_at: row.created_at,
+      // bill_items comes back as an array from the join
+      lines: (row.bill_items as { item_id: string; name: string; unit: string; price_paise: number; quantity: number }[]) ?? [],
       not_synced: 0,
     }))
   )
@@ -125,15 +109,9 @@ async function pullPayments(shop: string) {
     .select('id, shop_id, customer_id, amount_paise, mode, created_by, created_at')
     .eq('shop_id', shop)
 
-  if (error) {
-    console.error('[sync] pullPayments failed:', error.message)
-    return
-  }
+  if (error) { console.error('[sync] pullPayments failed:', error.message); return }
 
-  await db.payments.bulkPut(
-    data.map(row => ({ ...row, not_synced: 0 }))
-  )
-
+  await db.payments.bulkPut(data.map(row => ({ ...row, not_synced: 0 })))
   console.log(`[sync] pulled ${data.length} payments`)
 }
 
@@ -147,19 +125,15 @@ async function pushItems(shop: string) {
 
   if (dirty.length === 0) return
 
-  // Never upload available_qty, not_synced — strip them before sending
+  // Strip local-only fields before uploading
   const rows = dirty.map(({ available_qty: _aq, not_synced: _ns, ...rest }) => rest)
 
   const { error } = await supabase
     .from('items')
     .upsert(rows, { onConflict: 'id', ignoreDuplicates: false })
 
-  if (error) {
-    console.error('[sync] pushItems failed:', error.message)
-    return
-  }
+  if (error) { console.error('[sync] pushItems failed:', error.message); return }
 
-  // Mark as synced in Dexie
   await db.items.bulkPut(dirty.map(i => ({ ...i, not_synced: 0 })))
   console.log(`[sync] pushed ${dirty.length} items`)
 }
@@ -178,10 +152,7 @@ async function pushCustomers(shop: string) {
     .from('customers')
     .upsert(rows, { onConflict: 'id', ignoreDuplicates: false })
 
-  if (error) {
-    console.error('[sync] pushCustomers failed:', error.message)
-    return
-  }
+  if (error) { console.error('[sync] pushCustomers failed:', error.message); return }
 
   await db.customers.bulkPut(dirty.map(c => ({ ...c, not_synced: 0 })))
   console.log(`[sync] pushed ${dirty.length} customers`)
@@ -195,20 +166,37 @@ async function pushBills(shop: string) {
 
   if (dirty.length === 0) return
 
-  // Bills are insert-only — use ignoreDuplicates so a retry never errors
-  const rows = dirty.map(({ not_synced: _ns, ...rest }) => rest)
+  // Push bills first (without lines — lines go to bill_items)
+  const billRows = dirty.map(({ not_synced: _ns, lines: _l, ...rest }) => rest)
 
-  const { error } = await supabase
+  const { error: billError } = await supabase
     .from('bills')
-    .upsert(rows, { onConflict: 'id', ignoreDuplicates: true })
+    .upsert(billRows, { onConflict: 'id', ignoreDuplicates: true })
 
-  if (error) {
-    console.error('[sync] pushBills failed:', error.message)
-    return
+  if (billError) { console.error('[sync] pushBills failed:', billError.message); return }
+
+  // Push bill_items for each bill
+  const itemRows = dirty.flatMap(b =>
+    b.lines.map(line => ({
+      bill_id: b.id,
+      item_id: line.item_id,
+      name: line.name,
+      unit: line.unit,
+      price_paise: line.price_paise,
+      quantity: line.quantity,
+    }))
+  )
+
+  if (itemRows.length > 0) {
+    const { error: itemError } = await supabase
+      .from('bill_items')
+      .upsert(itemRows, { onConflict: 'bill_id,item_id', ignoreDuplicates: true })
+
+    if (itemError) { console.error('[sync] pushBillItems failed:', itemError.message); return }
   }
 
   await db.bills.bulkPut(dirty.map(b => ({ ...b, not_synced: 0 })))
-  console.log(`[sync] pushed ${dirty.length} bills`)
+  console.log(`[sync] pushed ${dirty.length} bills with ${itemRows.length} items`)
 }
 
 async function pushPayments(shop: string) {
@@ -219,17 +207,13 @@ async function pushPayments(shop: string) {
 
   if (dirty.length === 0) return
 
-  // Payments are also insert-only
   const rows = dirty.map(({ not_synced: _ns, ...rest }) => rest)
 
   const { error } = await supabase
     .from('payments')
     .upsert(rows, { onConflict: 'id', ignoreDuplicates: true })
 
-  if (error) {
-    console.error('[sync] pushPayments failed:', error.message)
-    return
-  }
+  if (error) { console.error('[sync] pushPayments failed:', error.message); return }
 
   await db.payments.bulkPut(dirty.map(p => ({ ...p, not_synced: 0 })))
   console.log(`[sync] pushed ${dirty.length} payments`)
@@ -237,9 +221,6 @@ async function pushPayments(shop: string) {
 
 // ── Stock outbox ──────────────────────────────────────────────────────────────
 
-// Calls apply_stock_change RPC for each pending outbox entry.
-// The RPC uses the entry's id as an idempotency key — safe to retry.
-// On success the row is deleted from the outbox.
 async function drainStockOutbox() {
   const entries = await db.stockOutbox.toArray()
   if (entries.length === 0) return
@@ -253,7 +234,6 @@ async function drainStockOutbox() {
 
     if (error) {
       console.error(`[sync] apply_stock_change failed for ${entry.item_id}:`, error.message)
-      // Don't delete — leave it in outbox to retry next time
       continue
     }
 
@@ -264,8 +244,6 @@ async function drainStockOutbox() {
 
 // ── Online listener ───────────────────────────────────────────────────────────
 
-// Register once from main.tsx.
-// Fires a full sync (pull then push) whenever connectivity returns.
 export function registerOnlineListener() {
   window.addEventListener('online', () => {
     console.log('[sync] back online — starting full sync')
@@ -275,23 +253,18 @@ export function registerOnlineListener() {
 
 // ── Auto push ─────────────────────────────────────────────────────────────────
 
-// Call pushSync if network is available. Used to push immediately after
-// any local write without waiting for the next online event or page refresh.
 export async function triggerPush() {
-  if (!navigator.onLine) return   // offline — sync engine will catch it on reconnect
+  if (!navigator.onLine) return
 
   const before = await countDirty()
   await pushSync()
   const after = await countDirty()
 
-  // Notify only when there was something to sync and it's all clear now
   if (before > 0 && after === 0) {
     notifySyncComplete()
   }
 }
 
-// Pull then push, with sync-complete notification.
-// Used by the online listener so the notification fires on reconnect too.
 async function triggerFull() {
   const before = await countDirty()
   await fullSync()

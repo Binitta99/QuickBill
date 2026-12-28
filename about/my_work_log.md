@@ -514,3 +514,188 @@ The file is built entirely from local Dexie data — no network call needed.
 2. Go to Summary → click "⬇ Export CSV"
 3. File named `quickbill-YYYY-MM-DD.csv` downloads
 4. Open in Excel or Google Sheets — each row is one item line from a bill
+
+---
+
+## Extra — Login loading screen (replace success modal)
+
+### What we did
+Replaced the "Sign-in successful" modal (which required the user to click Continue)
+with a full-screen loading overlay that auto-navigates after sync completes.
+
+### Why
+The modal was an unnecessary extra step. The loading screen communicates the same
+information ("syncing your data") while navigating automatically, giving a smoother UX.
+
+### Files changed
+- **src/screens/Login.tsx** — updated
+  - Renamed `signedIn` state to `loading`
+  - After successful login, sets `loading=true` immediately (shows overlay)
+  - Calls `fullSync()` in the background, navigates to home when it finishes
+  - Sign in button disabled while loading to prevent double-submit
+  - Overlay shows ⏳ "Signing in… / Syncing your shop data"
+
+---
+
+## Extra — WhatsApp payment reminder
+
+### What we did
+Added a "Send WhatsApp reminder" button to the Ledger screen and a "Remind"
+column to the Customers table. Tapping opens WhatsApp with a pre-filled
+payment reminder message including store visit and UPI payment instructions.
+
+### Why
+FRD stretch goal: "WhatsApp payment reminder link." Useful for the shopkeeper
+to remind credit customers to pay without manually typing a message.
+
+### Files changed
+- **src/whatsapp.ts** — new file
+  - `whatsappReminderUrl(phone, name, balancePaise)`: builds `wa.me` deep link
+  - Reads `upiPhones` from localStorage (set by Settings page) and includes
+    all UPI numbers in the message
+  - Two message variants: with UPI numbers (lists each) and without (generic)
+  - Adds India country code (91) prefix automatically
+
+- **src/screens/Ledger.tsx** — updated
+  - Imports `whatsappReminderUrl` from shared utility
+  - Shows green 💬 "Send WhatsApp reminder" button when balance > 0 and
+    customer has a phone number
+
+- **src/screens/Customers.tsx** — updated
+  - Added "Reminder" column to the customers table
+  - Shows green 💬 "Remind" button for customers with balance > 0 and phone
+
+---
+
+## Extra — Settings page
+
+### What we did
+Created an owner-only Settings screen at `/settings` with two sections:
+UPI payment numbers and local storage info.
+
+### Why
+FRD requires "show usage in Settings" for persistent storage. Also needed
+a place for the owner to configure UPI numbers used in WhatsApp reminders.
+
+### SQL added
+```sql
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS upi_phones jsonb DEFAULT '[]'::jsonb;
+GRANT UPDATE (upi_phones) ON shops TO authenticated;
+CREATE POLICY "Owner can update their shop" ON shops FOR UPDATE TO authenticated ...
+CREATE POLICY "Members can read their shop" ON shops FOR SELECT TO authenticated ...
+```
+
+### Files changed
+- **src/screens/Settings.tsx** — new file
+  - **UPI payment numbers**: owner adds multiple label+phone entries, saved
+    to `shops.upi_phones` in Supabase and cached in `localStorage('upiPhones')`
+  - **Storage info**: shows used/quota/persistent status using Storage API
+  - Form supports add row / remove row pattern, validates 10-digit phones
+
+- **src/App.tsx** — updated
+  - Added `/settings` route wrapped in `OwnerOnly`
+
+- **src/components/Layout.tsx** — updated
+  - Added ⚙️ Settings link to owner nav
+
+### Test
+1. Log in as owner → Settings → add UPI numbers → Save
+2. Check Supabase shops table → upi_phones column updated
+3. Go to Ledger → send reminder → WhatsApp message includes UPI numbers
+4. Storage info card shows used/available/persistent
+
+---
+
+## Extra — Staff management page
+
+### What we did
+Created an owner-only Staff screen at `/staff` for managing shop members.
+Supports listing, adding (via Edge Function), editing display name,
+removing staff, and resetting staff passwords.
+
+### Why
+The owner needs to control who has access to the shop. Staff accounts
+are Supabase Auth users — creation and password reset require service_role
+key which cannot go in the frontend, hence Edge Functions.
+
+### SQL added
+```sql
+CREATE FUNCTION get_shop_members(p_shop_id uuid) RETURNS TABLE(...) ...
+CREATE POLICY "Owner can remove staff" ON shop_members FOR DELETE ...
+GRANT DELETE ON shop_members TO authenticated;
+GRANT INSERT ON shop_members TO service_role;
+```
+
+### Supabase Edge Functions created
+- **add-staff**: creates auth user + adds to shop_members as staff
+- **reset-staff-password**: owner resets a staff member's password
+
+### Files changed
+- **src/screens/Staff.tsx** — new file
+  - Owner card with avatar initial
+  - Staff table: name, email, joined date, Edit + Remove buttons
+  - "+ Add staff" panel: name, email, password → calls `add-staff` Edge Function
+  - Edit modal: change display name + optional new password → calls
+    `reset-staff-password` Edge Function if password provided
+  - Remove modal: confirmation → deletes from `shop_members` (access revoked,
+    account not deleted)
+
+- **src/App.tsx** — updated
+  - Added `/staff` route wrapped in `OwnerOnly`
+
+- **src/components/Layout.tsx** — updated
+  - Added 👥 Staff link to owner nav
+
+### Test
+1. Log in as owner → Staff page
+2. Click "+ Add staff" → create new account → appears in list
+3. Click Edit → change name or reset password → save
+4. Click Remove → confirm → staff loses shop access immediately
+
+---
+
+## Extra — Forgot password + Change password + Reset password page
+
+### What we did
+Implemented three password management flows:
+1. **Forgot password** on Login page (self-service, any user)
+2. **Change password** in the profile dropdown (logged-in users)
+3. **Reset password page** (`/reset-password`) that handles Supabase email links
+
+### Why
+Users need to be able to recover and change their passwords. Supabase provides
+`resetPasswordForEmail()` for email-based recovery and `updateUser()` for
+in-app changes — both are safe to call from the frontend.
+
+### Files changed
+- **src/screens/Login.tsx** — updated
+  - Added "Forgot password?" link below Sign in button
+  - Modal: enter email → calls `supabase.auth.resetPasswordForEmail()` →
+    Supabase sends reset link → shows "✓ Reset link sent" confirmation
+  - `redirectTo` points to `/reset-password` on the current origin
+
+- **src/screens/ResetPassword.tsx** — new file
+  - Listens for `PASSWORD_RECOVERY` auth event (fired when reset token is valid)
+  - Shows new password + confirm fields
+  - Calls `supabase.auth.updateUser({ password })` on submit
+  - Redirects to `/login` on success
+
+- **src/components/Header.tsx** — updated
+  - Added "Change password" option in the profile dropdown
+  - Modal: current password + new password + confirm
+  - Re-authenticates with current password first (security check)
+  - Then calls `supabase.auth.updateUser({ password: newPassword })`
+
+- **src/App.tsx** — updated
+  - Added `/reset-password` route (outside Layout, no auth required)
+
+### Supabase config required
+In Supabase → Authentication → URL Configuration:
+- Site URL: your Vercel URL
+- Redirect URLs: add `https://your-vercel-url/reset-password` and
+  `http://localhost:5173/reset-password`
+
+### Test
+1. Log out → Login page → "Forgot password?" → enter email → check inbox
+2. Click reset link (app must be running) → `/reset-password` → set new password
+3. Log in → 👤 dropdown → "Change password" → enter current + new password
