@@ -27,8 +27,6 @@ export default function Customers() {
   const [address, setAddress] = useState('')
   const [file, setFile] = useState<File>()
   const [search, setSearch] = useState('')
-  const [cloudDocError, setCloudDocError] = useState<{ customerId: string; message: string } | undefined>(undefined)
-  void setCloudDocError // kept for future use
 
   useEffect(() => {
     const handleOnline = () => { void uploadDocs() }
@@ -157,11 +155,6 @@ export default function Customers() {
                           <input type="file" accept="image/*,application/pdf"
                             aria-label={`Upload ID of ${c.name}`}
                             onChange={e => attach(c.id, e.target.files?.[0])} />
-                          {cloudDocError?.customerId === c.id && (
-                            <p className="form-error" role="alert" style={{ margin: 0, fontSize: '0.8rem' }}>
-                              {cloudDocError.message}
-                            </p>
-                          )}
                         </div>
                       )}
                     </td>

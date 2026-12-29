@@ -16,6 +16,7 @@ export type Customer = {
   name: string
   phone: string | null
   address?: string          // optional — added by teammate
+  id_proof_path?: string | null
   not_synced: number
 }
 

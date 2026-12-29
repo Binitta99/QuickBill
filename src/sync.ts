@@ -1,5 +1,6 @@
 import { supabase, shopId } from './data'
 import { db } from './db'
+import { uploadDocs } from './docsync'
 import { notifySyncComplete } from './notify'
 
 let isSyncing = false
@@ -27,6 +28,7 @@ export async function pushSync() {
   try {
     await pushItems()
     await pushCustomers()
+    await uploadDocs()
     await pushBills()
     await pushPayments()
     await drainStockOutbox()
@@ -58,7 +60,7 @@ async function pullItems() {
 async function pullCustomers() {
   const { data, error } = await supabase
     .from('customers')
-    .select('id, name, phone')
+    .select('id, name, phone, id_proof_path')
 
   if (error) { console.error('[sync] pullCustomers failed:', error.message); return }
 
@@ -126,7 +128,9 @@ async function pushCustomers() {
   const dirty = await db.customers.where('not_synced').equals(1).toArray()
   if (dirty.length === 0) return
 
-  const rows = dirty.map(({ id, name, phone }) => ({ id, name, phone }))
+  const rows = dirty.map(({ id, name, phone, id_proof_path }) => ({
+    id, name, phone, id_proof_path,
+  }))
 
   const { error } = await supabase
     .from('customers')
