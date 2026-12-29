@@ -103,10 +103,10 @@ export default function Customers() {
           value={name} onChange={e => setName(e.target.value)} /></p>
         <p><input type="tel" inputMode="numeric" aria-label="Phone number" placeholder="Phone no" required
           value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} /></p>
-        <p><input type="text" aria-label="Address" placeholder="Address"
+        <p><input type="text" aria-label="Address" placeholder="Address" required
           value={address} onChange={e => setAddress(e.target.value)} /></p>
         <p><label>ID proof (photo or PDF){' '}
-          <input type="file" accept="image/*,application/pdf"
+          <input type="file" accept="image/*,application/pdf" required
             onChange={e => setFile(e.target.files?.[0])} /></label></p>
         <button>Add customer</button>
       </form>

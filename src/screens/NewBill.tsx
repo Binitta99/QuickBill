@@ -50,6 +50,13 @@ export default function NewBill() {
     : phone.length !== 10 ? 'Enter a 10-digit phone number.'
     : phoneAlreadyExists ? 'This phone number already exists. Search for that customer instead.'
     : ''
+  const addressError = isNewCustomer && !custAddress.trim()
+    ? 'Enter a customer address.'
+    : ''
+  const idProofError = !isNewCustomer ? ''
+    : !custFile ? 'Select an ID proof photo or PDF.'
+    : custFile.size > 2 * 1024 * 1024 ? 'The file must be 2 MB or smaller.'
+    : ''
 
   const filled = rows.filter(r => r.itemId !== '')
   const subtotal = filled.reduce((sum, r) => sum + amount(r), 0)
@@ -69,7 +76,9 @@ export default function NewBill() {
     .find(i => i && inBill(i.id) > stockLeft(i) + 0.000001)
 
   const customerOk = mode !== 'credit'
-    || (choice === 'new' ? !custNameError && !phoneError : choice !== '')
+    || (choice === 'new'
+      ? !custNameError && !phoneError && !addressError && !idProofError
+      : choice !== '')
   const valid = filled.length > 0 && filled.every(r => find(r.itemId) && Number(r.qty) > 0)
     && customerOk && !overStock
 
@@ -300,15 +309,29 @@ export default function NewBill() {
               </p>
               <p>
                 <label>Address{' '}
-                  <input type="text" placeholder="Address (optional)" value={custAddress}
+                  <input type="text" placeholder="Address" required value={custAddress}
+                    aria-invalid={!!addressError}
+                    aria-describedby={addressError ? 'new-customer-address-error' : undefined}
                     onChange={e => setCustAddress(e.target.value)} />
                 </label>
+                {addressError && (
+                  <span id="new-customer-address-error" className="form-error" role="alert">
+                    {addressError}
+                  </span>
+                )}
               </p>
               <p>
                 <label>ID proof (photo or PDF){' '}
-                  <input type="file" accept="image/*,application/pdf"
+                  <input type="file" accept="image/*,application/pdf" required
+                    aria-invalid={!!idProofError}
+                    aria-describedby={idProofError ? 'new-customer-id-proof-error' : undefined}
                     onChange={e => setCustFile(e.target.files?.[0])} />
                 </label>
+                {idProofError && (
+                  <span id="new-customer-id-proof-error" className="form-error" role="alert">
+                    {idProofError}
+                  </span>
+                )}
               </p>
             </>
           )}
@@ -324,7 +347,7 @@ export default function NewBill() {
       <p role="status">
         {valid || overStock ? ''
           : filled.length === 0 ? 'Select an item.'
-          : !customerOk ? 'For credit, choose a customer or enter a name and 10-digit phone.'
+          : !customerOk ? 'For credit, choose a customer or complete the required customer details.'
           : 'Check the item quantities.'}
       </p>
 
