@@ -39,13 +39,19 @@ export default function Customers() {
     if (data) void uploadDocs()
   }, [data])
 
+  const [page, setPage] = useState(1)
+  const PAGE_SIZE = 10
+
   if (!data) return <p>Loading…</p>
   const { customers, bills, payments, docs } = data
 
   const query = search.trim().toLowerCase()
-  const shown = customers
+  const filtered = customers
     .filter(c => c.name.toLowerCase().includes(query) || (c.phone ?? '').includes(query))
     .sort((a, b) => a.name.localeCompare(b.name))
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const shown = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
 
   const pending = (id: string) =>
     bills.filter(b => b.customer_id === id).reduce((s, b) => s + billTotal(b), 0) -
@@ -119,16 +125,17 @@ export default function Customers() {
       </form>
 
       <p><input type="search" aria-label="Search customers" placeholder="Search by name or phone"
-        value={search} onChange={e => setSearch(e.target.value)} /></p>
+        value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} /></p>
 
       {shown.length === 0 ? <p>No customers found.</p> : (
-        <div className="sheet">
-          <table>
-            <thead>
-              <tr><th>Name</th><th>Phone no</th><th>Address</th><th>ID proof</th><th>Pending amount</th><th>Reminder</th></tr>
-            </thead>
-            <tbody>
-              {shown.map(c => {
+        <>
+          <div className="sheet">
+            <table>
+              <thead>
+                <tr><th>Name</th><th>Phone no</th><th>Address</th><th>ID proof</th><th>Pending amount</th><th>Reminder</th></tr>
+              </thead>
+              <tbody>
+                {shown.map(c => {
                 const doc = docs.find(d => d.customer_id === c.id)
                 const balance = pending(c.id)
                 return (
@@ -181,6 +188,46 @@ export default function Customers() {
             </tbody>
           </table>
         </div>
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 12, flexWrap: 'wrap' }}>
+            {(() => {
+              const pages: (number | '...')[] = []
+              if (totalPages <= 7) {
+                for (let i = 1; i <= totalPages; i++) pages.push(i)
+              } else {
+                const start = Math.max(2, page - 1)
+                const end   = Math.min(totalPages - 1, page + 1)
+                pages.push(1)
+                if (start > 2) pages.push('...')
+                for (let i = start; i <= end; i++) pages.push(i)
+                if (end < totalPages - 1) pages.push('...')
+                pages.push(totalPages)
+              }
+              return pages.map((p, idx) =>
+                p === '...'
+                  ? <span key={`e-${idx}`} style={{ padding: '0 4px', color: 'var(--muted)' }}>…</span>
+                  : (
+                    <button key={p} type="button" onClick={() => setPage(p)}
+                      aria-label={`Page ${p}`} aria-current={p === page ? 'page' : undefined}
+                      style={{
+                        minHeight: 'auto', padding: '6px 11px', borderRadius: 6,
+                        background: p === page ? 'var(--green)' : undefined,
+                        color: p === page ? '#fff' : undefined,
+                        fontWeight: p === page ? 700 : 400,
+                      }}>
+                      {p}
+                    </button>
+                  )
+              )
+            })()}
+            <span style={{ fontSize: '0.8rem', color: 'var(--muted)', marginLeft: 8 }}>
+              {filtered.length} customers
+            </span>
+          </div>
+        )}
+        </>
       )}
     </section>
   )

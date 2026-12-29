@@ -44,6 +44,9 @@ export default function Items() {
   const [showAdd, setShowAdd] = useState(false)
   const [newRows, setNewRows] = useState<NewRow[]>([blankRow()])
   const [saving, setSaving] = useState(false)
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const PAGE_SIZE = 10
 
   // Edit modal
   const [editState, setEditState] = useState<EditState | null>(null)
@@ -141,6 +144,14 @@ export default function Items() {
   // ── Low stock warnings ─────────────────────────────────────────────────────
   const lowStock = items.filter(i => i.available_qty <= 5)
 
+  // ── Search + pagination ────────────────────────────────────────────────────
+  const query = search.trim().toLowerCase()
+  const filtered = query
+    ? items.filter(i => i.name.toLowerCase().includes(query))
+    : items
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
@@ -234,6 +245,16 @@ export default function Items() {
         </div>
       )}
 
+      {/* Search */}
+      <input
+        type="search"
+        aria-label="Search items"
+        placeholder="Search items…"
+        value={search}
+        onChange={e => { setSearch(e.target.value); setPage(1) }}
+        style={{ marginBottom: 12 }}
+      />
+
       {/* ── Low stock warning ── */}
       {isOwner() && lowStock.length > 0 && (
         <div className="card" role="alert" style={{ borderColor: '#fca5a5', background: '#fff5f5' }}>
@@ -248,8 +269,10 @@ export default function Items() {
 
       {/* ── Items table ── */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        {items.length === 0
-          ? <p className="muted" style={{ padding: 24, margin: 0 }}>No items yet.</p>
+        {filtered.length === 0
+          ? <p className="muted" style={{ padding: 24, margin: 0 }}>
+              {query ? 'No items match your search.' : 'No items yet.'}
+            </p>
           : (
             <table className="items-table">
               <thead>
@@ -263,7 +286,7 @@ export default function Items() {
                 </tr>
               </thead>
               <tbody>
-                {items.map(item => {
+                {pageItems.map(item => {
                   const pending = pendingMap.get(item.id) ?? 0
                   return (
                     <tr key={item.id}>
@@ -308,6 +331,62 @@ export default function Items() {
         <p className="muted" style={{ textAlign: 'center', fontSize: '0.85rem' }}>
           ⏳ {outbox.length} stock change{outbox.length > 1 ? 's' : ''} pending sync
         </p>
+      )}
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 8, flexWrap: 'wrap' }}>
+          {/* Build page number list with ellipsis for large page counts.
+              If totalPages <= 7: show all numbers [1,2,3,4,5,6,7]
+              If totalPages > 7:  show [1,2,3,...,n-2,n-1,n] when near start/end
+                                  or  [1,...,p-1,p,p+1,...,n] when in the middle */}
+          {(() => {
+            const pages: (number | '...')[] = []
+
+            if (totalPages <= 7) {
+              // Few pages — show all
+              for (let i = 1; i <= totalPages; i++) pages.push(i)
+            } else {
+              // Always show first and last
+              // Show window of 3 around current page
+              const start = Math.max(2, page - 1)
+              const end   = Math.min(totalPages - 1, page + 1)
+
+              pages.push(1)
+              if (start > 2) pages.push('...')
+              for (let i = start; i <= end; i++) pages.push(i)
+              if (end < totalPages - 1) pages.push('...')
+              pages.push(totalPages)
+            }
+
+            return pages.map((p, idx) =>
+              p === '...'
+                ? <span key={`ellipsis-${idx}`} style={{ padding: '0 4px', color: 'var(--muted)' }}>…</span>
+                : (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPage(p)}
+                    aria-label={`Page ${p}`}
+                    aria-current={p === page ? 'page' : undefined}
+                    style={{
+                      minHeight: 'auto',
+                      padding: '6px 11px',
+                      background: p === page ? 'var(--green)' : undefined,
+                      color: p === page ? '#fff' : undefined,
+                      fontWeight: p === page ? 700 : 400,
+                      borderRadius: 6,
+                    }}
+                  >
+                    {p}
+                  </button>
+                )
+            )
+          })()}
+          <span style={{ fontSize: '0.8rem', color: 'var(--muted)', marginLeft: 8 }}>
+            {filtered.length} items
+          </span>
+        </div>
       )}
 
       {/* ── Edit modal ── */}
