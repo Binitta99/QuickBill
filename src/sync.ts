@@ -60,11 +60,17 @@ async function pullItems() {
 async function pullCustomers() {
   const { data, error } = await supabase
     .from('customers')
-    .select('id, name, phone, id_proof_path')
+    .select('id, name, phone, address, id_proof_path')
 
   if (error) { console.error('[sync] pullCustomers failed:', error.message); return }
 
-  await db.customers.bulkPut(data.map(row => ({ ...row, shop_id: shopId(), not_synced: 0 })))
+  const localDirty = await db.customers.where('not_synced').equals(1).toArray()
+  const dirtyIds = new Set(localDirty.map(customer => customer.id))
+  const synced = data
+    .filter(row => !dirtyIds.has(row.id))
+    .map(row => ({ ...row, shop_id: shopId(), not_synced: 0 }))
+
+  await db.customers.bulkPut([...synced, ...localDirty])
   console.log(`[sync] pulled ${data.length} customers`)
 }
 
@@ -128,8 +134,8 @@ async function pushCustomers() {
   const dirty = await db.customers.where('not_synced').equals(1).toArray()
   if (dirty.length === 0) return
 
-  const rows = dirty.map(({ id, name, phone, id_proof_path }) => ({
-    id, name, phone, id_proof_path,
+  const rows = dirty.map(({ id, name, phone, address, id_proof_path }) => ({
+    id, name, phone, address, id_proof_path,
   }))
 
   const { error } = await supabase

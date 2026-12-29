@@ -109,6 +109,14 @@ class DB extends Dexie {
       stockOutbox:  'id, item_id',
       customerDocs: 'customer_id',
     })
+
+    this.version(6).stores({
+      customers: 'id, not_synced',
+    }).upgrade(async tx => {
+      await tx.table('customers').toCollection().modify((customer: Customer) => {
+        if (customer.address?.trim()) customer.not_synced = 1
+      })
+    })
   }
 }
 
