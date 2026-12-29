@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, billTotal } from '../db'
-import { uploadDocs, openCloudDoc } from '../docsync'
+import { uploadDocs } from '../docsync'
 import { whatsappReminderUrl } from '../whatsapp'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
@@ -27,7 +27,8 @@ export default function Customers() {
   const [address, setAddress] = useState('')
   const [file, setFile] = useState<File>()
   const [search, setSearch] = useState('')
-  const [cloudDocError, setCloudDocError] = useState<{ customerId: string; message: string }>()
+  const [cloudDocError, setCloudDocError] = useState<{ customerId: string; message: string } | undefined>(undefined)
+  void setCloudDocError // kept for future use
 
   useEffect(() => {
     const handleOnline = () => { void uploadDocs() }
@@ -95,18 +96,6 @@ export default function Customers() {
     uploadDocs()
   }
 
-  async function viewCloudDoc(customerId: string) {
-    setCloudDocError(undefined)
-    const result = await openCloudDoc(customerId)
-    if (result === 'missing') {
-      setCloudDocError({ customerId, message: 'No uploaded ID found.' })
-    } else if (result === 'error') {
-      setCloudDocError({ customerId, message: 'Could not load the ID. Check your connection and try again.' })
-    } else if (result === 'blocked') {
-      setCloudDocError({ customerId, message: 'Allow pop-ups to view the ID.' })
-    }
-  }
-
   return (
     <section>
       <h2>Customers</h2>
@@ -145,22 +134,35 @@ export default function Customers() {
                     <td>{c.address || '—'}</td>
                     <td>
                       {doc ? (
-                        <>
-                          <button type="button" aria-label={`View ID of ${c.name}`}
-                            onClick={() => openDoc(doc.file)}>View</button>
-                          <small>{doc.uploaded ? ' ☁ Uploaded' : ' Waiting to upload'}</small>
-                        </>
+                        // Doc exists locally
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <button type="button" aria-label={`View ID of ${c.name}`}
+                              onClick={() => openDoc(doc.file)}>View</button>
+                            <small style={{ color: doc.uploaded ? '#16a34a' : 'var(--muted)' }}>
+                              {doc.uploaded ? '☁ Uploaded' : '⏳ Waiting to upload'}
+                            </small>
+                          </div>
+                          <label style={{ fontSize: '0.8rem', color: 'var(--muted)', cursor: 'pointer' }}>
+                            🔄 Replace
+                            <input type="file" accept="image/*,application/pdf"
+                              aria-label={`Replace ID of ${c.name}`}
+                              style={{ display: 'none' }}
+                              onChange={e => attach(c.id, e.target.files?.[0])} />
+                          </label>
+                        </div>
                       ) : (
-                        <>
+                        // No doc locally
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                           <input type="file" accept="image/*,application/pdf"
                             aria-label={`Upload ID of ${c.name}`}
                             onChange={e => attach(c.id, e.target.files?.[0])} />
-                          <button type="button" aria-label={`View cloud copy of ID of ${c.name}`}
-                            onClick={() => viewCloudDoc(c.id)}>View</button>
                           {cloudDocError?.customerId === c.id && (
-                            <p className="form-error" role="alert">{cloudDocError.message}</p>
+                            <p className="form-error" role="alert" style={{ margin: 0, fontSize: '0.8rem' }}>
+                              {cloudDocError.message}
+                            </p>
                           )}
-                        </>
+                        </div>
                       )}
                     </td>
                     <td>{rupees(balance)}</td>

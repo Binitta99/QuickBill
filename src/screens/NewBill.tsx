@@ -71,7 +71,7 @@ export default function NewBill() {
   const customerOk = mode !== 'credit'
     || (choice === 'new' ? !custNameError && !phoneError : choice !== '')
   const valid = filled.length > 0 && filled.every(r => find(r.itemId) && Number(r.qty) > 0)
-    && customerOk
+    && customerOk && !overStock
 
   const update = (key: string, change: Partial<Row>) =>
     setRows(rs => rs.map(r => r.key === key ? { ...r, ...change } : r))
@@ -300,16 +300,13 @@ export default function NewBill() {
               </p>
               <p>
                 <label>Address{' '}
-                  <input type="text" aria-label="Customer address"
-                    placeholder="Address (optional)"
-                    value={custAddress}
+                  <input type="text" placeholder="Address (optional)" value={custAddress}
                     onChange={e => setCustAddress(e.target.value)} />
                 </label>
               </p>
               <p>
                 <label>ID proof (photo or PDF){' '}
                   <input type="file" accept="image/*,application/pdf"
-                    aria-label="Customer ID proof"
                     onChange={e => setCustFile(e.target.files?.[0])} />
                 </label>
               </p>
@@ -325,13 +322,13 @@ export default function NewBill() {
       )}
 
       <p role="status">
-        {valid ? ''
+        {valid || overStock ? ''
           : filled.length === 0 ? 'Select an item.'
           : !customerOk ? 'For credit, choose a customer or enter a name and 10-digit phone.'
           : 'Check the item quantities.'}
       </p>
 
-      {mode === 'upi' && total > 0 && <UpiQr key={total} paise={total} />}
+      {mode === 'upi' && total > 0 && !overStock && <UpiQr key={total} paise={total} />}
 
       <button type="button" className="primary" disabled={!valid || saving} onClick={save}>Save bill</button>
     </section>
