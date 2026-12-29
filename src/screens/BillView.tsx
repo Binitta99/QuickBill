@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useParams, Link } from 'react-router-dom'
-import JsBarcode from 'jsbarcode'
 import { db, billTotal } from '../db'
 import { shopId, supabase } from '../data'
 import UpiQr from '../components/UpiQr'
+import BillQr from '../components/BillQr'
 
 const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
 
@@ -19,13 +19,11 @@ export default function BillView() {
   const userName = localStorage.getItem('userName') || ''
   const [ownerName, setOwnerName] = useState(role === 'owner' ? userName : '')
   const [ownerNameError, setOwnerNameError] = useState('')
-  const barcodeRef = useRef<SVGSVGElement>(null)
   const data = useLiveQuery(async () => {
     const bill = await db.bills.get(id)
     const customer = bill?.customer_id ? await db.customers.get(bill.customer_id) : undefined
     return { bill, customer }
   }, [id])
-  const barcodeBillId = data?.bill?.id
 
   useEffect(() => {
     if (role === 'owner') return
@@ -52,18 +50,6 @@ export default function BillView() {
 
     return () => { active = false }
   }, [role])
-
-  useEffect(() => {
-    if (!barcodeBillId || !barcodeRef.current) return
-    JsBarcode(barcodeRef.current, barcodeBillId, {
-      format: 'CODE128',
-      displayValue: false,
-      lineColor: '#111',
-      width: 1.5,
-      height: 48,
-      margin: 0,
-    })
-  }, [barcodeBillId])
 
   if (!data) return <p>Loading…</p>
   const { bill, customer } = data
@@ -96,6 +82,9 @@ export default function BillView() {
     <section className="bill-view">
       <div className="bill-print">
         <header className="bill-print-header">
+          <div className="bill-header-qr">
+            <BillQr billId={bill.id} />
+          </div>
           <div className="bill-brand">
             <strong>{shop}</strong>
             <span>Phone: {shopPhone || '—'}</span>
@@ -104,6 +93,10 @@ export default function BillView() {
         </header>
 
         <section className="bill-print-section bill-staff-section" aria-label="Owner and billing staff">
+          <div className="bill-owner-detail">
+            <span>Bill ID</span>
+            <strong style={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>{bill.id}</strong>
+          </div>
           <div className="bill-owner-detail"><span>Owner</span><strong>{ownerName || '—'}</strong></div>
           <div className="bill-billed-by-detail"><span>Billed by</span><strong>{userName || '—'}</strong></div>
         </section>
@@ -135,10 +128,6 @@ export default function BillView() {
           <div className="bill-receipt-details">
             <div><span>Payment type</span><strong>{mode}</strong></div>
             <div><span>Customer</span><strong>{customer?.name || '—'}</strong></div>
-          </div>
-          <div className="bill-barcode">
-            <svg ref={barcodeRef} role="img" aria-label={`Barcode for bill ${bill.id}`} />
-            <small>Bill ID: {bill.id}</small>
           </div>
           {bill.payment_mode === 'upi' && <UpiQr paise={billTotal(bill)} />}
         </section>
@@ -183,6 +172,9 @@ export default function BillView() {
       <p className="no-print">
         <button type="button" onClick={() => window.print()}>Print / Save PDF</button>{' '}
         <button type="button" onClick={share}>Share on WhatsApp</button>{' '}
+        {bill.payment_mode === 'credit' && bill.customer_id && (
+          <Link to={`/ledger?customer=${bill.customer_id}`}>View credit ledger →</Link>
+        )}{' '}
         <Link to="/bill/new">New bill</Link>
       </p>
     </section>
