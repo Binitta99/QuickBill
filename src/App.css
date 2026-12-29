@@ -90,11 +90,9 @@ main:not(.login) {
 .bill-screen { display: none; }
 .bill-print-header {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 24px;
-  margin-bottom: 24px;
-  padding-bottom: 14px;
+  justify-content: center;
+  margin-bottom: 0;
+  padding: 4px 0 14px;
   border-bottom: 1px solid #999;
 }
 .bill-owner, .bill-brand {
@@ -103,11 +101,46 @@ main:not(.login) {
   gap: 5px;
 }
 .bill-brand {
-  align-items: flex-end;
-  text-align: right;
+  align-items: center;
+  text-align: center;
+  width: 100%;
 }
 .bill-brand strong { font-size: 20px; }
-.bill-brand span:nth-child(2) { font-size: 14px; font-weight: 700; }
+.bill-brand span:nth-child(2) { font-size: 13px; }
+.bill-print-section {
+  padding: 14px 0;
+  border-bottom: 1px solid #bbb;
+}
+.bill-receipt-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bill-staff-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bill-staff-section > div,
+.bill-receipt-details > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bill-staff-section > .bill-owner-detail,
+.bill-staff-section > .bill-billed-by-detail,
+.bill-receipt-details > div {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.bill-staff-section span,
+.bill-receipt-details span {
+  color: #555;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
 .bill-print-table { width: 100%; border-collapse: collapse; }
 .bill-print-table th, .bill-print-table td {
   padding: 8px;
@@ -134,12 +167,36 @@ main:not(.login) {
 }
 .bill-print-footer {
   display: flex;
-  justify-content: space-between;
-  margin-top: 32px;
-  padding-top: 10px;
-  border-top: 1px solid #999;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 0;
+  padding: 18px 0 4px;
   color: #555;
   font-size: 10px;
+  text-align: center;
+}
+.bill-print-footer strong {
+  color: #111;
+  font-size: 14px;
+}
+.bill-barcode {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 14px;
+}
+.bill-barcode svg {
+  display: block;
+  width: min(100%, 420px);
+  height: auto;
+}
+.bill-barcode small {
+  color: #555;
+  font-size: 9px;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 .bill-print .upi-qr { margin-top: 18px; }
 
