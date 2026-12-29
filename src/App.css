@@ -90,10 +90,18 @@ main:not(.login) {
 .bill-screen { display: none; }
 .bill-print-header {
   display: flex;
-  justify-content: center;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   margin-bottom: 0;
   padding: 4px 0 14px;
   border-bottom: 1px solid #999;
+}
+.bill-header-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex-shrink: 0;
 }
 .bill-owner, .bill-brand {
   display: flex;
@@ -101,9 +109,9 @@ main:not(.login) {
   gap: 5px;
 }
 .bill-brand {
-  align-items: center;
-  text-align: center;
-  width: 100%;
+  align-items: flex-end;
+  text-align: right;
+  flex-shrink: 0;
 }
 .bill-brand strong { font-size: 20px; }
 .bill-brand span:nth-child(2) { font-size: 13px; }
