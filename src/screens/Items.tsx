@@ -1,87 +1,128 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Item } from '../db'
+import { db, type Item, itemDisplayName } from '../db'
+import { supabase } from '../data'
 import { notifyStockUpdated } from '../notify'
+import SelectOrAdd from '../components/SelectOrAdd'
 
 const rupees = (p: number) => `₹${p.toFixed(2)}`
-const units = ['kg', 'litre', 'piece', 'packet']
 const isOwner = () => localStorage.getItem('role') === 'owner'
-
-type NewRow = {
-  key: string
-  name: string
-  price: string
-  unit: string
-  favourite: boolean
-}
-
-const blankRow = (): NewRow => ({
-  key: crypto.randomUUID(),
-  name: '',
-  price: '',
-  unit: 'kg',
-  favourite: false,
-})
 
 type EditState = {
   item: Item
-  name: string
+  category_id: string
+  brand_id: string
+  variety_id: string
+  is_loose: boolean
+  pack_qty: string
+  pack_unit: string
+  selling_unit: string
   price: string
-  unit: string
   favourite: boolean
   stockQty: string
   stockType: 'restock' | 'correction'
 }
 
-// ── Main component ────────────────────────────────────────────────────────────
+type AddState = {
+  category_id: string
+  brand_id: string
+  variety_id: string
+  is_loose: boolean
+  pack_qty: string
+  pack_unit: string
+  selling_unit: string
+  price: string
+  favourite: boolean
+}
+
+const blankAdd = (): AddState => ({
+  category_id: '', brand_id: '', variety_id: '',
+  is_loose: false,
+  pack_qty: '', pack_unit: '', selling_unit: 'packet',
+  price: '', favourite: false,
+})
+
+const PACK_UNITS = ['g', 'kg', 'ml', 'litre', 'sticks', 'piece']
+const SELLING_UNITS = ['packet', 'kg', 'litre', 'piece']
 
 export default function Items() {
+  const categories = useLiveQuery(() => db.categories.toArray(), []) ?? []
+  const brands = useLiveQuery(() => db.brands.toArray(), []) ?? []
+  const varieties = useLiveQuery(() => db.varieties.toArray(), []) ?? []
   const items = useLiveQuery(() => db.items.toArray(), []) ?? []
-
   const outbox = useLiveQuery(() => db.stockOutbox.toArray(), []) ?? []
 
-  // Add items panel
   const [showAdd, setShowAdd] = useState(false)
-  const [newRows, setNewRows] = useState<NewRow[]>([blankRow()])
+  const [addState, setAddState] = useState<AddState>(blankAdd())
   const [saving, setSaving] = useState(false)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const PAGE_SIZE = 10
-
-  // Edit modal
   const [editState, setEditState] = useState<EditState | null>(null)
 
-  // Pending stock changes map
   const pendingMap = new Map<string, number>()
   for (const entry of outbox) {
     pendingMap.set(entry.item_id, (pendingMap.get(entry.item_id) ?? 0) + entry.quantity)
   }
 
-  // ── Add items ──────────────────────────────────────────────────────────────
+  const displayName = (item: Item) => itemDisplayName(item, categories, brands, varieties)
 
-  function updateRow(key: string, change: Partial<NewRow>) {
-    setNewRows(rows => rows.map(r => r.key === key ? { ...r, ...change } : r))
+  // Filter varieties by selected category
+  const addVarieties = varieties.filter(v => v.category_id === addState.category_id)
+  const editVarieties = editState ? varieties.filter(v => v.category_id === editState.category_id) : []
+
+  // ── Helpers to create new lookup entries ──────────────────────────────────
+
+  async function addCategory(name: string): Promise<string> {
+    const id = crypto.randomUUID()
+    const { error } = await supabase.from('categories').insert({ id, name })
+    if (error) throw new Error(error.message)
+    await db.categories.put({ id, name })
+    return id
   }
 
-  async function saveAllItems(e: { preventDefault(): void }) {
+  async function addBrand(name: string): Promise<string> {
+    const id = crypto.randomUUID()
+    const { error } = await supabase.from('brands').insert({ id, name })
+    if (error) throw new Error(error.message)
+    await db.brands.put({ id, name })
+    return id
+  }
+
+  async function addVariety(name: string, category_id: string): Promise<string> {
+    if (!category_id) throw new Error('Select a category first.')
+    const id = crypto.randomUUID()
+    const { error } = await supabase.from('varieties').insert({ id, category_id, name })
+    if (error) throw new Error(error.message)
+    await db.varieties.put({ id, category_id, name })
+    return id
+  }
+
+  // ── Add item ──────────────────────────────────────────────────────────────
+
+  async function saveAdd(e: { preventDefault(): void }) {
     e.preventDefault()
-    const filled = newRows.filter(r => r.name.trim() && Number(r.price) > 0)
-    if (filled.length === 0) return alert('Enter at least one item with a name and price.')
+    if (!addState.category_id) return alert('Select a category.')
+    if (!addState.brand_id) return alert('Select a brand.')
+    const price = parseFloat(Number(addState.price).toFixed(2))
+    if (price <= 0) return alert('Enter a price.')
 
     setSaving(true)
     try {
-      await db.items.bulkPut(
-        filled.map(r => ({
-          id: crypto.randomUUID(),
-          name: r.name.trim(),
-          price: parseFloat(Number(r.price).toFixed(2)),
-          unit: r.unit,
-          favourite: r.favourite,
-          available_qty: 0,
-          not_synced: 1,
-        }))
-      )
-      setNewRows([blankRow()])
+      await db.items.add({
+        id: crypto.randomUUID(),
+        category_id: addState.category_id,
+        brand_id: addState.brand_id,
+        variety_id: addState.variety_id || null,
+        pack_qty: addState.is_loose ? null : (addState.pack_qty ? parseFloat(addState.pack_qty) : null),
+        pack_unit: addState.is_loose ? null : (addState.pack_unit || null),
+        selling_unit: addState.is_loose ? 'kg' : addState.selling_unit,
+        price,
+        favourite: addState.favourite,
+        available_qty: 0,
+        not_synced: 1,
+      })
+      setAddState(blankAdd())
       setShowAdd(false)
     } catch (err) {
       alert((err as Error).message)
@@ -92,11 +133,17 @@ export default function Items() {
   // ── Edit item ──────────────────────────────────────────────────────────────
 
   function openEdit(item: Item) {
+    const isLoose = item.pack_qty == null
     setEditState({
       item,
-      name: item.name,
+      category_id: item.category_id,
+      brand_id: item.brand_id,
+      variety_id: item.variety_id ?? '',
+      is_loose: isLoose,
+      pack_qty: item.pack_qty != null ? String(item.pack_qty) : '',
+      pack_unit: item.pack_unit ?? '',
+      selling_unit: item.selling_unit,
       price: String(item.price),
-      unit: item.unit,
       favourite: item.favourite,
       stockQty: '',
       stockType: 'restock',
@@ -107,21 +154,24 @@ export default function Items() {
     e.preventDefault()
     if (!editState) return
     const price = parseFloat(Number(editState.price).toFixed(2))
-    if (!editState.name.trim() || price <= 0)
-      return alert('Enter a name and price.')
+    if (!editState.category_id || !editState.brand_id || price <= 0)
+      return alert('Select category, brand and enter a price.')
 
     setSaving(true)
     try {
       await db.items.put({
         ...editState.item,
-        name: editState.name.trim(),
+        category_id: editState.category_id,
+        brand_id: editState.brand_id,
+        variety_id: editState.variety_id || null,
+        pack_qty: editState.is_loose ? null : (editState.pack_qty ? parseFloat(editState.pack_qty) : null),
+        pack_unit: editState.is_loose ? null : (editState.pack_unit || null),
+        selling_unit: editState.is_loose ? 'kg' : editState.selling_unit,
         price,
-        unit: editState.unit,
         favourite: editState.favourite,
         not_synced: 1,
       })
 
-      // If a stock change was entered, add to outbox
       const qty = Number(editState.stockQty)
       if (editState.stockQty && qty > 0) {
         const finalQty = editState.stockType === 'restock' ? qty : -qty
@@ -130,9 +180,8 @@ export default function Items() {
           item_id: editState.item.id,
           quantity: finalQty,
         })
-        notifyStockUpdated(editState.name.trim(), finalQty, editState.unit)
+        notifyStockUpdated(displayName(editState.item), finalQty, editState.selling_unit)
       }
-
       setEditState(null)
     } catch (err) {
       alert((err as Error).message)
@@ -140,13 +189,12 @@ export default function Items() {
     setSaving(false)
   }
 
-  // ── Low stock warnings ─────────────────────────────────────────────────────
-  const lowStock = items.filter(i => i.available_qty <= 5)
+  // ── Pagination + search ────────────────────────────────────────────────────
 
-  // ── Search + pagination ────────────────────────────────────────────────────
+  const lowStock = items.filter(i => i.available_qty <= 5)
   const query = search.trim().toLowerCase()
   const filtered = query
-    ? items.filter(i => i.name.toLowerCase().includes(query))
+    ? items.filter(i => displayName(i).toLowerCase().includes(query))
     : items
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
@@ -155,118 +203,111 @@ export default function Items() {
 
   return (
     <section>
-
       {/* Page header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <h2 style={{ margin: 0 }}>Items</h2>
         {isOwner() && (
-          <button
-            type="button"
-            className="primary"
-            style={{ width: 'auto', padding: '8px 20px' }}
-            onClick={() => { setShowAdd(v => !v); setNewRows([blankRow()]) }}
-          >
-            {showAdd ? '✕ Cancel' : '+ Add items'}
+          <button type="button" className="primary" style={{ width: 'auto', padding: '8px 20px' }}
+            onClick={() => { setShowAdd(v => !v); setAddState(blankAdd()) }}>
+            {showAdd ? '✕ Cancel' : '+ Add item'}
           </button>
         )}
       </div>
 
-      {/* ── Add items panel ── */}
+      {/* ── Add item panel ── */}
       {showAdd && isOwner() && (
         <div className="card">
-          <h3 style={{ margin: '0 0 12px' }}>Add new items</h3>
-          <form onSubmit={saveAllItems}>
-            <div className="items-add-table">
-              {/* Header */}
-              <div className="items-add-header">
-                <span>Name</span>
-                <span>Price (₹)</span>
-                <span>Unit</span>
-                <span>Fav</span>
-                <span />
-              </div>
+          <h3 style={{ margin: '0 0 16px' }}>Add new item</h3>
+          <form onSubmit={saveAdd}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
 
-              {/* Rows */}
-              {newRows.map((row, idx) => (
-                <div className="items-add-row" key={row.key}>
-                  <input
-                    placeholder={`Item ${idx + 1}`}
-                    aria-label={`Item name ${idx + 1}`}
-                    value={row.name}
-                    onChange={e => updateRow(row.key, { name: e.target.value })}
-                  />
-                  <input
-                    type="number" min="0" step="0.01" inputMode="decimal"
-                    placeholder="0.00"
-                    aria-label={`Price for item ${idx + 1}`}
-                    value={row.price}
-                    onChange={e => updateRow(row.key, { price: e.target.value })}
-                  />
-                  <select
-                    aria-label={`Unit for item ${idx + 1}`}
-                    value={row.unit}
-                    onChange={e => updateRow(row.key, { unit: e.target.value })}
-                  >
-                    {units.map(u => <option key={u} value={u}>{u}</option>)}
-                  </select>
-                  <input
-                    type="checkbox"
-                    aria-label={`Favourite item ${idx + 1}`}
-                    checked={row.favourite}
-                    onChange={e => updateRow(row.key, { favourite: e.target.checked })}
-                    style={{ width: 'auto', minHeight: 'auto', margin: 'auto' }}
-                  />
-                  <button
-                    type="button"
-                    aria-label={`Remove row ${idx + 1}`}
-                    style={{ padding: '4px 8px', minHeight: 'auto' }}
-                    onClick={() => setNewRows(rows =>
-                      rows.length > 1 ? rows.filter(r => r.key !== row.key) : rows
-                    )}
-                  >✕</button>
-                </div>
-              ))}
+            <SelectOrAdd label="Category" required value={addState.category_id}
+              options={categories}
+              onChange={id => setAddState(s => ({ ...s, category_id: id, variety_id: '' }))}
+              onAdd={addCategory} />
+
+            <SelectOrAdd label="Brand" required value={addState.brand_id}
+              options={brands}
+              onChange={id => setAddState(s => ({ ...s, brand_id: id }))}
+              onAdd={addBrand} />
+
+            <SelectOrAdd label="Variety" value={addState.variety_id}
+              options={addVarieties}
+              onChange={id => setAddState(s => ({ ...s, variety_id: id }))}
+              onAdd={name => addVariety(name, addState.category_id)}
+              disabled={!addState.category_id} />
+
+              <label className="modal-label">Price (₹) *
+                <input type="number" min="0" step="0.01" inputMode="decimal"
+                  placeholder="0.00" value={addState.price}
+                  onChange={e => setAddState(s => ({ ...s, price: e.target.value }))} />
+              </label>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, alignSelf: 'center' }}>
+                <input type="checkbox" checked={addState.is_loose}
+                  onChange={e => setAddState(s => ({ ...s, is_loose: e.target.checked, pack_qty: '', pack_unit: '' }))}
+                  style={{ width: 'auto', minHeight: 'auto' }} />
+                Loose item (sold by weight/volume)
+              </label>
+
+              {!addState.is_loose && (
+                <>
+                  <label className="modal-label">Pack quantity
+                    <input type="number" min="0" step="0.1" inputMode="decimal"
+                      placeholder="e.g. 500 or 1"
+                      value={addState.pack_qty}
+                      onChange={e => setAddState(s => ({ ...s, pack_qty: e.target.value }))} />
+                  </label>
+                  <label className="modal-label">Pack unit
+                    <select value={addState.pack_unit}
+                      onChange={e => setAddState(s => ({ ...s, pack_unit: e.target.value }))}>
+                      <option value="">None</option>
+                      {PACK_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                    </select>
+                  </label>
+                  <label className="modal-label">Selling unit *
+                    <select value={addState.selling_unit}
+                      onChange={e => setAddState(s => ({ ...s, selling_unit: e.target.value }))}>
+                      {SELLING_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                    </select>
+                  </label>
+                </>
+              )}
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, alignSelf: 'end', marginBottom: 16 }}>
+                <input type="checkbox" checked={addState.favourite}
+                  onChange={e => setAddState(s => ({ ...s, favourite: e.target.checked }))}
+                  style={{ width: 'auto', minHeight: 'auto' }} />
+                Show in favourites
+              </label>
             </div>
 
-            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-              <button
-                type="button"
-                onClick={() => setNewRows(rows => [...rows, blankRow()])}
-              >
-                + Add row
-              </button>
-              <button type="submit" className="primary" disabled={saving}
-                style={{ flex: 1 }}>
-                {saving ? 'Saving…' : `Save ${newRows.filter(r => r.name.trim()).length || ''} item${newRows.filter(r => r.name.trim()).length !== 1 ? 's' : ''}`}
-              </button>
-            </div>
+            <button type="submit" className="primary" disabled={saving}
+              style={{ width: 'auto', padding: '10px 24px' }}>
+              {saving ? 'Saving…' : 'Add item'}
+            </button>
           </form>
         </div>
       )}
 
       {/* Search */}
-      <input
-        type="search"
-        aria-label="Search items"
-        placeholder="Search items…"
-        value={search}
-        onChange={e => { setSearch(e.target.value); setPage(1) }}
-        style={{ marginBottom: 12 }}
-      />
+      <input type="search" aria-label="Search items" placeholder="Search items…"
+        value={search} onChange={e => { setSearch(e.target.value); setPage(1) }}
+        style={{ marginBottom: 12 }} />
 
-      {/* ── Low stock warning ── */}
+      {/* Low stock warning */}
       {isOwner() && lowStock.length > 0 && (
         <div className="card" role="alert" style={{ borderColor: '#fca5a5', background: '#fff5f5' }}>
           <strong>⚠️ Low stock</strong>
           <ul style={{ margin: '8px 0 0', paddingLeft: 20 }}>
             {lowStock.map(i => (
-              <li key={i.id}>{i.name} — {i.available_qty} {i.unit} remaining</li>
+              <li key={i.id}>{displayName(i)} — {i.available_qty} {i.selling_unit} remaining</li>
             ))}
           </ul>
         </div>
       )}
 
-      {/* ── Items table ── */}
+      {/* Items table */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         {filtered.length === 0
           ? <p className="muted" style={{ padding: 24, margin: 0 }}>
@@ -276,9 +317,9 @@ export default function Items() {
             <table className="items-table">
               <thead>
                 <tr>
-                  <th>Name</th>
+                  <th>Item</th>
                   <th>Price</th>
-                  <th>Unit</th>
+                  <th>Selling unit</th>
                   <th>Stock</th>
                   {isOwner() && <th>Pending</th>}
                   <th aria-label="Actions" />
@@ -291,16 +332,14 @@ export default function Items() {
                     <tr key={item.id}>
                       <td>
                         {item.favourite && <span aria-label="Favourite">★ </span>}
-                        {item.name}
+                        {displayName(item)}
                       </td>
                       <td>{rupees(item.price)}</td>
-                      <td>{item.unit}</td>
+                      <td>{item.selling_unit}</td>
                       <td style={{
                         color: item.available_qty <= 5 ? '#c0392b' : 'inherit',
                         fontWeight: item.available_qty <= 5 ? 700 : 400,
-                      }}>
-                        {item.available_qty}
-                      </td>
+                      }}>{item.available_qty}</td>
                       {isOwner() && (
                         <td style={{ color: pending !== 0 ? '#7a5c00' : 'var(--muted)' }}>
                           {pending !== 0 ? `${pending > 0 ? '+' : ''}${pending}` : '—'}
@@ -308,13 +347,8 @@ export default function Items() {
                       )}
                       <td>
                         {isOwner() && (
-                          <button
-                            type="button"
-                            aria-label={`Edit ${item.name}`}
-                            onClick={() => openEdit(item)}
-                          >
-                            Edit
-                          </button>
+                          <button type="button" aria-label={`Edit ${displayName(item)}`}
+                            onClick={() => openEdit(item)}>Edit</button>
                         )}
                       </td>
                     </tr>
@@ -322,8 +356,7 @@ export default function Items() {
                 })}
               </tbody>
             </table>
-          )
-        }
+          )}
       </div>
 
       {outbox.length > 0 && (
@@ -335,48 +368,31 @@ export default function Items() {
       {/* Pagination */}
       {totalPages > 1 && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: 8, flexWrap: 'wrap' }}>
-          {/* Build page number list with ellipsis for large page counts.
-              If totalPages <= 7: show all numbers [1,2,3,4,5,6,7]
-              If totalPages > 7:  show [1,2,3,...,n-2,n-1,n] when near start/end
-                                  or  [1,...,p-1,p,p+1,...,n] when in the middle */}
           {(() => {
             const pages: (number | '...')[] = []
-
             if (totalPages <= 7) {
-              // Few pages — show all
               for (let i = 1; i <= totalPages; i++) pages.push(i)
             } else {
-              // Always show first and last
-              // Show window of 3 around current page
               const start = Math.max(2, page - 1)
-              const end   = Math.min(totalPages - 1, page + 1)
-
+              const end = Math.min(totalPages - 1, page + 1)
               pages.push(1)
               if (start > 2) pages.push('...')
               for (let i = start; i <= end; i++) pages.push(i)
               if (end < totalPages - 1) pages.push('...')
               pages.push(totalPages)
             }
-
             return pages.map((p, idx) =>
               p === '...'
-                ? <span key={`ellipsis-${idx}`} style={{ padding: '0 4px', color: 'var(--muted)' }}>…</span>
+                ? <span key={`e-${idx}`} style={{ padding: '0 4px', color: 'var(--muted)' }}>…</span>
                 : (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setPage(p)}
-                    aria-label={`Page ${p}`}
-                    aria-current={p === page ? 'page' : undefined}
+                  <button key={p} type="button" onClick={() => setPage(p)}
+                    aria-label={`Page ${p}`} aria-current={p === page ? 'page' : undefined}
                     style={{
-                      minHeight: 'auto',
-                      padding: '6px 11px',
+                      minHeight: 'auto', padding: '6px 11px', borderRadius: 6,
                       background: p === page ? 'var(--green)' : undefined,
                       color: p === page ? '#fff' : undefined,
                       fontWeight: p === page ? 700 : 400,
-                      borderRadius: 6,
-                    }}
-                  >
+                    }}>
                     {p}
                   </button>
                 )
@@ -388,99 +404,102 @@ export default function Items() {
         </div>
       )}
 
-      {/* ── Edit modal ── */}
+      {/* Edit modal */}
       {editState && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true"
-          aria-label={`Edit ${editState.item.name}`}>
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
           <div className="modal-box">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <h3 style={{ margin: 0 }}>Edit item</h3>
               <button type="button" aria-label="Close" onClick={() => setEditState(null)}
                 style={{ minHeight: 'auto', padding: '4px 10px' }}>✕</button>
             </div>
-
             <form onSubmit={saveEdit}>
-
-              {/* Item details */}
-              <label className="modal-label">Name
-                <input
-                  value={editState.name}
-                  onChange={e => setEditState(s => s && ({ ...s, name: e.target.value }))}
-                  required
-                />
-              </label>
-
+              <SelectOrAdd label="Category" required value={editState.category_id}
+                options={categories}
+                onChange={id => setEditState(s => s && ({ ...s, category_id: id, variety_id: '' }))}
+                onAdd={addCategory} />
+              <SelectOrAdd label="Brand" required value={editState.brand_id}
+                options={brands}
+                onChange={id => setEditState(s => s && ({ ...s, brand_id: id }))}
+                onAdd={addBrand} />
+              <SelectOrAdd label="Variety" value={editState.variety_id}
+                options={editVarieties}
+                onChange={id => setEditState(s => s && ({ ...s, variety_id: id }))}
+                onAdd={name => addVariety(name, editState.category_id)}
+                disabled={!editState.category_id} />
               <label className="modal-label">Price (₹)
-                <input
-                  type="number" min="0" step="0.01" inputMode="decimal"
+                <input type="number" min="0" step="0.01" inputMode="decimal"
                   value={editState.price}
-                  onChange={e => setEditState(s => s && ({ ...s, price: e.target.value }))}
-                  required
-                />
-              </label>
-
-              <label className="modal-label">Unit
-                <select
-                  value={editState.unit}
-                  onChange={e => setEditState(s => s && ({ ...s, unit: e.target.value }))}
-                >
-                  {units.map(u => <option key={u} value={u}>{u}</option>)}
-                </select>
+                  onChange={e => setEditState(s => s && ({ ...s, price: e.target.value }))} required />
               </label>
 
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
-                <input
-                  type="checkbox"
-                  checked={editState.favourite}
+                <input type="checkbox" checked={editState.is_loose}
+                  onChange={e => setEditState(s => s && ({ ...s, is_loose: e.target.checked, pack_qty: '', pack_unit: '' }))}
+                  style={{ width: 'auto', minHeight: 'auto' }} />
+                Loose item (sold by weight/volume)
+              </label>
+
+              {!editState.is_loose && (
+                <>
+                  <label className="modal-label">Pack quantity
+                    <input type="number" min="0" step="0.1" inputMode="decimal"
+                      placeholder="Blank = loose"
+                      value={editState.pack_qty}
+                      onChange={e => setEditState(s => s && ({ ...s, pack_qty: e.target.value }))} />
+                  </label>
+                  <label className="modal-label">Pack unit
+                    <select value={editState.pack_unit}
+                      onChange={e => setEditState(s => s && ({ ...s, pack_unit: e.target.value }))}>
+                      <option value="">None</option>
+                      {PACK_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                    </select>
+                  </label>
+                  <label className="modal-label">Selling unit
+                    <select value={editState.selling_unit}
+                      onChange={e => setEditState(s => s && ({ ...s, selling_unit: e.target.value }))}>
+                      {SELLING_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                    </select>
+                  </label>
+                </>
+              )}
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16 }}>
+                <input type="checkbox" checked={editState.favourite}
                   onChange={e => setEditState(s => s && ({ ...s, favourite: e.target.checked }))}
-                  style={{ width: 'auto', minHeight: 'auto' }}
-                />
+                  style={{ width: 'auto', minHeight: 'auto' }} />
                 Show in favourites grid
               </label>
 
               {/* Stock adjustment */}
               <div style={{ borderTop: '1px solid var(--line)', paddingTop: 14, marginBottom: 14 }}>
-                <p style={{ margin: '0 0 8px', fontWeight: 600, fontSize: '0.9rem' }}>
-                  Stock adjustment
-                </p>
+                <p style={{ margin: '0 0 8px', fontWeight: 600, fontSize: '0.9rem' }}>Stock adjustment</p>
                 <p className="muted" style={{ margin: '0 0 10px', fontSize: '0.8rem' }}>
-                  Current: {editState.item.available_qty} {editState.item.unit}
-                  {(pendingMap.get(editState.item.id) ?? 0) !== 0 &&
-                    ` · Pending: ${pendingMap.get(editState.item.id)! > 0 ? '+' : ''}${pendingMap.get(editState.item.id)}`}
+                  Current: {editState.item.available_qty} {editState.selling_unit}
                 </p>
-
                 <div style={{ display: 'flex', gap: 16, marginBottom: 10 }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <input type="radio" name="stockType" value="restock"
                       checked={editState.stockType === 'restock'}
                       onChange={() => setEditState(s => s && ({ ...s, stockType: 'restock' }))}
-                      style={{ width: 'auto', minHeight: 'auto' }}
-                    />
+                      style={{ width: 'auto', minHeight: 'auto' }} />
                     Restock (add)
                   </label>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <input type="radio" name="stockType" value="correction"
                       checked={editState.stockType === 'correction'}
                       onChange={() => setEditState(s => s && ({ ...s, stockType: 'correction' }))}
-                      style={{ width: 'auto', minHeight: 'auto' }}
-                    />
+                      style={{ width: 'auto', minHeight: 'auto' }} />
                     Correction (remove)
                   </label>
                 </div>
-
-                <input
-                  type="number" min="0" step="0.1" inputMode="decimal"
-                  placeholder={`Quantity in ${editState.unit} (optional)`}
-                  aria-label="Stock quantity change"
+                <input type="number" min="0" step="0.1" inputMode="decimal"
+                  placeholder={`Quantity in ${editState.selling_unit} (optional)`}
                   value={editState.stockQty}
-                  onChange={e => setEditState(s => s && ({ ...s, stockQty: e.target.value }))}
-                />
+                  onChange={e => setEditState(s => s && ({ ...s, stockQty: e.target.value }))} />
               </div>
 
               <div style={{ display: 'flex', gap: 8 }}>
-                <button type="button" onClick={() => setEditState(null)} style={{ flex: 1 }}>
-                  Cancel
-                </button>
+                <button type="button" onClick={() => setEditState(null)} style={{ flex: 1 }}>Cancel</button>
                 <button type="submit" className="primary" disabled={saving} style={{ flex: 2 }}>
                   {saving ? 'Saving…' : 'Save changes'}
                 </button>
@@ -489,7 +508,6 @@ export default function Items() {
           </div>
         </div>
       )}
-
     </section>
   )
 }

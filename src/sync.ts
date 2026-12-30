@@ -12,6 +12,9 @@ export async function pullSync() {
   if (isSyncing) return
   isSyncing = true
   try {
+    await pullCategories()
+    await pullBrands()
+    await pullVarieties()
     await pullItems()
     await pullCustomers()
     await pullBills()
@@ -46,14 +49,40 @@ export async function fullSync() {
 
 // ── Pull ──────────────────────────────────────────────────────────────────────
 
+async function pullCategories() {
+  const { data, error } = await supabase.from('categories').select('id, name')
+  if (error) { console.error('[sync] pullCategories failed:', error.message); return }
+  await db.categories.bulkPut(data)
+  console.log(`[sync] pulled ${data.length} categories`)
+}
+
+async function pullBrands() {
+  const { data, error } = await supabase.from('brands').select('id, name')
+  if (error) { console.error('[sync] pullBrands failed:', error.message); return }
+  await db.brands.bulkPut(data)
+  console.log(`[sync] pulled ${data.length} brands`)
+}
+
+async function pullVarieties() {
+  const { data, error } = await supabase.from('varieties').select('id, category_id, name')
+  if (error) { console.error('[sync] pullVarieties failed:', error.message); return }
+  await db.varieties.bulkPut(data)
+  console.log(`[sync] pulled ${data.length} varieties`)
+}
+
 async function pullItems() {
   const { data, error } = await supabase
     .from('items')
-    .select('id, name, price, unit, favourite, available_qty')
+    .select('id, category_id, brand_id, variety_id, pack_qty, pack_unit, selling_unit, price, favourite, available_qty')
 
   if (error) { console.error('[sync] pullItems failed:', error.message); return }
 
-  await db.items.bulkPut(data.map(row => ({ ...row, not_synced: 0 })))
+  await db.items.bulkPut(data.map(row => ({
+    ...row,
+    price: Number(row.price),
+    pack_qty: row.pack_qty != null ? Number(row.pack_qty) : null,
+    not_synced: 0,
+  })))
   console.log(`[sync] pulled ${data.length} items`)
 }
 
@@ -131,7 +160,6 @@ async function pushItems() {
   await db.items.bulkPut(dirty.map(i => ({ ...i, not_synced: 0 })))
   console.log(`[sync] pushed ${dirty.length} items`)
 }
-
 async function pushCustomers() {
   const dirty = await db.customers.where('not_synced').equals(1).toArray()
   if (dirty.length === 0) return

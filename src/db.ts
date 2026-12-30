@@ -1,14 +1,57 @@
 import Dexie, { type Table } from 'dexie'
 
+// ── Lookup tables ─────────────────────────────────────────────────────────────
+
+export type Category = {
+  id: string
+  name: string        // Rice, Chilli Powder, Soap, etc.
+}
+
+export type Brand = {
+  id: string
+  name: string        // Brahmins, India Gate, Loose, etc.
+}
+
+export type Variety = {
+  id: string
+  category_id: string
+  name: string        // Ponni, Basmati, White, Brown, etc.
+}
+
+// ── Item ──────────────────────────────────────────────────────────────────────
+
 export type Item = {
   id: string
-  name: string
-  price: number          // rupees (e.g. 32.50)
-  unit: string
+  category_id: string
+  brand_id: string
+  variety_id: string | null   // null for items without variety (Soap, Oil)
+  pack_qty: number | null     // 500, 1, 5 — null for loose
+  pack_unit: string | null    // g, kg, ml, litre, sticks — null for loose
+  selling_unit: string        // kg, packet, piece, litre
+  price: number               // rupees
   favourite: boolean
   available_qty: number
   not_synced: number
 }
+
+/** Compute display name from item parts + lookup data */
+export function itemDisplayName(
+  item: Item,
+  categories: Category[],
+  brands: Brand[],
+  varieties: Variety[]
+): string {
+  const category = categories.find(c => c.id === item.category_id)?.name ?? ''
+  const brand    = brands.find(b => b.id === item.brand_id)?.name ?? ''
+  const variety  = item.variety_id ? (varieties.find(v => v.id === item.variety_id)?.name ?? '') : ''
+  const pack     = item.pack_qty != null
+    ? `${item.pack_qty}${item.pack_unit}`
+    : ''
+
+  return [brand, variety, category, pack].filter(Boolean).join(' ')
+}
+
+// ── Customer ──────────────────────────────────────────────────────────────────
 
 export type Customer = {
   id: string
@@ -17,7 +60,7 @@ export type Customer = {
   phone: string | null
   address?: string
   id_proof_path?: string | null
-  total_credit_amount?: number  // cached running balance
+  total_credit_amount?: number
   not_synced: number
 }
 
@@ -27,12 +70,13 @@ export type CustomerDoc = {
   uploaded?: number
 }
 
-// One item inside a bill (stored locally, synced to bill_items table)
+// ── Bill ──────────────────────────────────────────────────────────────────────
+
 export type BillLine = {
   item_id: string
-  name: string
-  unit: string
-  price: number          // rupees
+  name: string        // snapshot of display name at billing time
+  unit: string        // snapshot of selling_unit
+  price: number       // rupees — snapshot at billing time
   quantity: number
 }
 
@@ -41,26 +85,29 @@ export type Bill = {
   shop_id?: string
   customer_id: string | null
   lines: BillLine[]
-  discount: number       // rupees
-  total: number          // rupees — stored and synced
+  discount: number    // rupees
+  total: number       // rupees
   payment_mode: 'cash' | 'upi' | 'credit'
   created_by: string
   created_at: string
   not_synced: number
 }
 
-/** Calculate bill total from lines (for local use / verification) */
 export const billTotal = (bill: Bill): number => bill.total
+
+// ── Repayment ─────────────────────────────────────────────────────────────────
 
 export type Repayment = {
   id: string
   customer_id: string
-  amount: number         // rupees
+  amount: number      // rupees
   mode: 'cash' | 'upi'
   created_by: string
   created_at: string
   not_synced: number
 }
+
+// ── Stock outbox ──────────────────────────────────────────────────────────────
 
 export type StockOutboxEntry = {
   id: string
@@ -68,7 +115,12 @@ export type StockOutboxEntry = {
   quantity: number
 }
 
+// ── Dexie DB ──────────────────────────────────────────────────────────────────
+
 class DB extends Dexie {
+  categories!: Table<Category, string>
+  brands!: Table<Brand, string>
+  varieties!: Table<Variety, string>
   items!: Table<Item, string>
   customers!: Table<Customer, string>
   customerDocs!: Table<CustomerDoc, string>
@@ -89,15 +141,13 @@ class DB extends Dexie {
       stockOutbox: 'id, item_id',
     })
 
-    this.version(3).stores({
-      items: 'id, shop_id, not_synced',
-    })
+    this.version(3).stores({ items: 'id, shop_id, not_synced' })
 
     this.version(4).stores({
-      items:       'id, not_synced',
-      customers:   'id, not_synced',
-      bills:       'id, customer_id, payment_mode, created_at, not_synced',
-      payments:    'id, customer_id, created_at, not_synced',
+      items:     'id, not_synced',
+      customers: 'id, not_synced',
+      bills:     'id, customer_id, payment_mode, created_at, not_synced',
+      payments:  'id, customer_id, created_at, not_synced',
     })
 
     this.version(5).stores({
@@ -109,17 +159,29 @@ class DB extends Dexie {
       customerDocs: 'customer_id',
     })
 
-    this.version(6).stores({
-      customers: 'id, not_synced',
+    this.version(6).stores({ customers: 'id, not_synced' })
+
+    this.version(7).stores({
+      items:        'id, not_synced',
+      customers:    'id, not_synced',
+      bills:        'id, customer_id, payment_mode, created_at, not_synced',
+      repayments:   'id, customer_id, created_at, not_synced',
+      stockOutbox:  'id, item_id',
+      customerDocs: 'customer_id',
     })
 
-    // Version 7: rename payments → repayments, change paise to rupees
-    this.version(7).stores({
-      items:       'id, not_synced',
-      customers:   'id, not_synced',
-      bills:       'id, customer_id, payment_mode, created_at, not_synced',
-      repayments:  'id, customer_id, created_at, not_synced',
-      stockOutbox: 'id, item_id',
+    // Version 8: add categories, brands, varieties tables
+    // items gains category_id, brand_id, variety_id, pack_qty, pack_unit, selling_unit
+    // name column removed from items (now computed from lookup tables)
+    this.version(8).stores({
+      categories: 'id',
+      brands:     'id',
+      varieties:  'id, category_id',
+      items:      'id, category_id, brand_id, not_synced',
+      customers:  'id, not_synced',
+      bills:      'id, customer_id, payment_mode, created_at, not_synced',
+      repayments: 'id, customer_id, created_at, not_synced',
+      stockOutbox:'id, item_id',
       customerDocs:'customer_id',
     })
   }
