@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Item } from '../db'
 import { notifyStockUpdated } from '../notify'
 
-const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
+const rupees = (p: number) => `₹${p.toFixed(2)}`
 const units = ['kg', 'litre', 'piece', 'packet']
 const isOwner = () => localStorage.getItem('role') === 'owner'
 
@@ -74,7 +74,7 @@ export default function Items() {
         filled.map(r => ({
           id: crypto.randomUUID(),
           name: r.name.trim(),
-          price_paise: Math.round(Number(r.price) * 100),
+          price: parseFloat(Number(r.price).toFixed(2)),
           unit: r.unit,
           favourite: r.favourite,
           available_qty: 0,
@@ -95,7 +95,7 @@ export default function Items() {
     setEditState({
       item,
       name: item.name,
-      price: String(item.price_paise / 100),
+      price: String(item.price),
       unit: item.unit,
       favourite: item.favourite,
       stockQty: '',
@@ -106,17 +106,16 @@ export default function Items() {
   async function saveEdit(e: { preventDefault(): void }) {
     e.preventDefault()
     if (!editState) return
-    const price_paise = Math.round(Number(editState.price) * 100)
-    if (!editState.name.trim() || price_paise <= 0)
+    const price = parseFloat(Number(editState.price).toFixed(2))
+    if (!editState.name.trim() || price <= 0)
       return alert('Enter a name and price.')
 
     setSaving(true)
     try {
-      // Save item details
       await db.items.put({
         ...editState.item,
         name: editState.name.trim(),
-        price_paise,
+        price,
         unit: editState.unit,
         favourite: editState.favourite,
         not_synced: 1,
@@ -294,7 +293,7 @@ export default function Items() {
                         {item.favourite && <span aria-label="Favourite">★ </span>}
                         {item.name}
                       </td>
-                      <td>{rupees(item.price_paise)}</td>
+                      <td>{rupees(item.price)}</td>
                       <td>{item.unit}</td>
                       <td style={{
                         color: item.available_qty <= 5 ? '#c0392b' : 'inherit',

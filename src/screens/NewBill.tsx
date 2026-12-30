@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { db, type Item, type Bill } from '../db'
 import UpiQr from '../components/UpiQr'
 
-const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
+const rupees = (p: number) => `₹${p.toFixed(2)}`
 type Row = { key: string; itemId: string; qty: string }
 const newRow = (itemId = ''): Row => ({ key: crypto.randomUUID(), itemId, qty: '1' })
 const payModes = [['cash', '💵', 'Cash'], ['upi', '📱', 'UPI'], ['credit', '📒', 'Credit']] as const
@@ -18,7 +18,7 @@ export default function NewBill() {
   const [search, setSearch] = useState('')
   const [discount, setDiscount] = useState('')
   const [mode, setMode] = useState<Bill['payment_mode']>('cash')
-  const [choice, setChoice] = useState('') // '', 'new' or a customer id
+  const [choice, setChoice] = useState('')
   const [custSearch, setCustSearch] = useState('')
   const [custName, setCustName] = useState('')
   const [phone, setPhone] = useState('')
@@ -28,10 +28,10 @@ export default function NewBill() {
   const searchRef = useRef<HTMLInputElement>(null)
   const custSearchRef = useRef<HTMLInputElement>(null)
   const addRowRef = useRef<HTMLButtonElement>(null)
-  const focusRow = useRef('') // key of the row whose item list should get focus
+  const focusRow = useRef('')
 
   const find = (id: string): Item | undefined => items.find(i => i.id === id)
-  const amount = (r: Row) => Math.round((find(r.itemId)?.price_paise ?? 0) * (Number(r.qty) || 0))
+  const lineTotal = (r: Row) => parseFloat(((find(r.itemId)?.price ?? 0) * (Number(r.qty) || 0)).toFixed(2))
 
   const query = search.trim().toLowerCase()
   const quickPicks = items.filter(i => query ? i.name.toLowerCase().includes(query) : i.favourite)
@@ -50,24 +50,16 @@ export default function NewBill() {
     : phone.length !== 10 ? 'Enter a 10-digit phone number.'
     : phoneAlreadyExists ? 'This phone number already exists. Search for that customer instead.'
     : ''
-  const addressError = isNewCustomer && !custAddress.trim()
-    ? 'Enter a customer address.'
-    : ''
-  const idProofError = !isNewCustomer ? ''
-    : !custFile ? 'Select an ID proof photo or PDF.'
-    : custFile.size > 2 * 1024 * 1024 ? 'The file must be 2 MB or smaller.'
-    : ''
 
   const filled = rows.filter(r => r.itemId !== '')
-  const subtotal = filled.reduce((sum, r) => sum + amount(r), 0)
-  const discountPaise = Math.min(subtotal, Math.max(0, Math.round((Number(discount) || 0) * 100)))
-  const total = subtotal - discountPaise
+  const subtotal = parseFloat(filled.reduce((sum, r) => sum + lineTotal(r), 0).toFixed(2))
+  const discountAmt = parseFloat(Math.min(subtotal, Math.max(0, Number(discount) || 0)).toFixed(2))
+  const total = parseFloat((subtotal - discountAmt).toFixed(2))
 
-  // stock on record, minus bills on this device that haven't synced yet
-  const stockLeft = (item: Item) => Math.max(0, Number((Number(item.available_qty ?? 0) - unsynced
+  const stockLeft = (item: Item) => Math.max(0, Number(item.available_qty ?? 0) - unsynced
     .flatMap(b => b.lines)
     .filter(l => l.item_id === item.id)
-    .reduce((s, l) => s + l.quantity, 0)).toFixed(3)))
+    .reduce((s, l) => s + l.quantity, 0))
   const inBill = (id: string) => filled
     .filter(r => r.itemId === id)
     .reduce((s, r) => s + (Number(r.qty) || 0), 0)
@@ -76,9 +68,7 @@ export default function NewBill() {
     .find(i => i && inBill(i.id) > stockLeft(i) + 0.000001)
 
   const customerOk = mode !== 'credit'
-    || (choice === 'new'
-      ? !custNameError && !phoneError && !addressError && !idProofError
-      : choice !== '')
+    || (choice === 'new' ? !custNameError && !phoneError : choice !== '')
   const valid = filled.length > 0 && filled.every(r => find(r.itemId) && Number(r.qty) > 0)
     && customerOk && !overStock
 
@@ -92,7 +82,6 @@ export default function NewBill() {
       return [...rs.filter(r => r.itemId !== ''), newRow(itemId)]
     })
     setSearch('')
-    // the clicked search result may disappear, so keep focus on the search box
     if (query) searchRef.current?.focus()
   }
 
@@ -137,10 +126,11 @@ export default function NewBill() {
             const item = find(r.itemId)!
             return {
               item_id: item.id, name: item.name, unit: item.unit,
-              price_paise: item.price_paise, quantity: Number(r.qty),
+              price: item.price, quantity: Number(r.qty),
             }
           }),
-          discount_paise: discountPaise,
+          discount: discountAmt,
+          total,
           payment_mode: mode,
           created_by: localStorage.getItem('userId') ?? '',
           created_at: now,
@@ -208,8 +198,8 @@ export default function NewBill() {
                       onChange={e => update(r.key, { qty: e.target.value })} />
                   </td>
                   <td>{item?.unit ?? ''}</td>
-                  <td>{item ? rupees(item.price_paise) : ''}</td>
-                  <td>{item ? rupees(amount(r)) : ''}</td>
+                  <td>{item ? rupees(item.price) : ''}</td>
+                  <td>{item ? rupees(lineTotal(r)) : ''}</td>
                   <td>
                     <button type="button"
                       aria-label={item ? `Remove ${item.name}, row ${index + 1}` : `Remove row ${index + 1}`}
@@ -229,7 +219,7 @@ export default function NewBill() {
           onChange={e => setDiscount(e.target.value)} /></label>
       </p>
       <p>Price before discount: {rupees(subtotal)}</p>
-      <p>Discount: − {rupees(discountPaise)}</p>
+      <p>Discount: − {rupees(discountAmt)}</p>
       <p><strong>Final price: {rupees(total)}</strong></p>
 
       <fieldset className="pay">
@@ -286,52 +276,28 @@ export default function NewBill() {
               <p>
                 <label>Customer name{' '}
                   <input value={custName} aria-invalid={!!custNameError}
-                    aria-describedby={custNameError ? 'new-customer-name-error' : undefined}
                     onChange={e => setCustName(e.target.value)} />
                 </label>
-                {custNameError && (
-                  <span id="new-customer-name-error" className="form-error" role="alert">
-                    {custNameError}
-                  </span>
-                )}
+                {custNameError && <span className="form-error" role="alert">{custNameError}</span>}
               </p>
               <p>
                 <label>Phone no{' '}
                   <input type="tel" inputMode="numeric" value={phone} aria-invalid={!!phoneError}
-                    aria-describedby={phoneError ? 'new-customer-phone-error' : undefined}
                     onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} />
                 </label>
-                {phoneError && (
-                  <span id="new-customer-phone-error" className="form-error" role="alert">
-                    {phoneError}
-                  </span>
-                )}
+                {phoneError && <span className="form-error" role="alert">{phoneError}</span>}
               </p>
               <p>
                 <label>Address{' '}
-                  <input type="text" placeholder="Address" required value={custAddress}
-                    aria-invalid={!!addressError}
-                    aria-describedby={addressError ? 'new-customer-address-error' : undefined}
+                  <input type="text" placeholder="Address" value={custAddress}
                     onChange={e => setCustAddress(e.target.value)} />
                 </label>
-                {addressError && (
-                  <span id="new-customer-address-error" className="form-error" role="alert">
-                    {addressError}
-                  </span>
-                )}
               </p>
               <p>
                 <label>ID proof (photo or PDF){' '}
-                  <input type="file" accept="image/*,application/pdf" required
-                    aria-invalid={!!idProofError}
-                    aria-describedby={idProofError ? 'new-customer-id-proof-error' : undefined}
+                  <input type="file" accept="image/*,application/pdf"
                     onChange={e => setCustFile(e.target.files?.[0])} />
                 </label>
-                {idProofError && (
-                  <span id="new-customer-id-proof-error" className="form-error" role="alert">
-                    {idProofError}
-                  </span>
-                )}
               </p>
             </>
           )}
@@ -351,7 +317,7 @@ export default function NewBill() {
           : 'Check the item quantities.'}
       </p>
 
-      {mode === 'upi' && total > 0 && !overStock && <UpiQr key={total} paise={total} />}
+      {mode === 'upi' && total > 0 && !overStock && <UpiQr key={total} paise={total * 100} />}
 
       <button type="button" className="primary" disabled={!valid || saving} onClick={save}>Save bill</button>
     </section>

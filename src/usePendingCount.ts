@@ -10,7 +10,7 @@ export function usePendingCount(): number {
       db.items.where('not_synced').equals(1).count(),
       db.customers.where('not_synced').equals(1).count(),
       db.bills.where('not_synced').equals(1).count(),
-      db.payments.where('not_synced').equals(1).count(),
+      db.repayments.where('not_synced').equals(1).count(),
       db.stockOutbox.count(),   // every entry in outbox is pending by definition
     ])
     return items + customers + bills + payments + stockOutbox
@@ -29,6 +29,5 @@ export function usePendingCount(): number {
       navigator.clearAppBadge().catch(() => {})
     }
   }, [count])
-
   return count
 }

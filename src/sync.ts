@@ -8,14 +8,14 @@ let isSyncing = false
 // ── Main entry points ─────────────────────────────────────────────────────────
 
 export async function pullSync() {
-  if (!shopId()) return   // not logged in
+  if (!shopId()) return
   if (isSyncing) return
   isSyncing = true
   try {
     await pullItems()
     await pullCustomers()
     await pullBills()
-    await pullPayments()
+    await pullRepayments()
   } finally {
     isSyncing = false
   }
@@ -30,7 +30,7 @@ export async function pushSync() {
     await pushCustomers()
     await uploadDocs()
     await pushBills()
-    await pushPayments()
+    await pushRepayments()
     await drainStockOutbox()
   } finally {
     isSyncing = false
@@ -49,7 +49,7 @@ export async function fullSync() {
 async function pullItems() {
   const { data, error } = await supabase
     .from('items')
-    .select('id, name, price_paise, unit, favourite, available_qty')
+    .select('id, name, price, unit, favourite, available_qty')
 
   if (error) { console.error('[sync] pullItems failed:', error.message); return }
 
@@ -60,15 +60,15 @@ async function pullItems() {
 async function pullCustomers() {
   const { data, error } = await supabase
     .from('customers')
-    .select('id, name, phone, address, id_proof_path')
+    .select('id, name, phone, address, id_proof_path, total_credit_amount')
 
   if (error) { console.error('[sync] pullCustomers failed:', error.message); return }
 
   const localDirty = await db.customers.where('not_synced').equals(1).toArray()
-  const dirtyIds = new Set(localDirty.map(customer => customer.id))
+  const dirtyIds = new Set(localDirty.map(c => c.id))
   const synced = data
     .filter(row => !dirtyIds.has(row.id))
-    .map(row => ({ ...row, shop_id: shopId(), not_synced: 0 }))
+    .map(row => ({ ...row, not_synced: 0 }))
 
   await db.customers.bulkPut([...synced, ...localDirty])
   console.log(`[sync] pulled ${data.length} customers`)
@@ -78,9 +78,9 @@ async function pullBills() {
   const { data, error } = await supabase
     .from('bills')
     .select(`
-      id, customer_id, discount_paise,
+      id, customer_id, discount, total,
       payment_mode, created_by, created_at,
-      bill_items ( item_id, name, unit, price_paise, quantity )
+      bill_items ( item_id, name, unit, price, quantity )
     `)
 
   if (error) { console.error('[sync] pullBills failed:', error.message); return }
@@ -89,11 +89,13 @@ async function pullBills() {
     data.map(row => ({
       id: row.id,
       customer_id: row.customer_id,
-      discount_paise: row.discount_paise,
+      discount: Number(row.discount),
+      total: Number(row.total),
       payment_mode: row.payment_mode,
       created_by: row.created_by,
       created_at: row.created_at,
-      lines: (row.bill_items as { item_id: string; name: string; unit: string; price_paise: number; quantity: number }[]) ?? [],
+      lines: (row.bill_items as { item_id: string; name: string; unit: string; price: number; quantity: number }[])
+        .map(l => ({ ...l, price: Number(l.price) })) ?? [],
       not_synced: 0,
     }))
   )
@@ -101,15 +103,15 @@ async function pullBills() {
   console.log(`[sync] pulled ${data.length} bills`)
 }
 
-async function pullPayments() {
+async function pullRepayments() {
   const { data, error } = await supabase
-    .from('payments')
-    .select('id, customer_id, amount_paise, mode, created_by, created_at')
+    .from('repayments')
+    .select('id, customer_id, amount, mode, created_by, created_at')
 
-  if (error) { console.error('[sync] pullPayments failed:', error.message); return }
+  if (error) { console.error('[sync] pullRepayments failed:', error.message); return }
 
-  await db.payments.bulkPut(data.map(row => ({ ...row, not_synced: 0 })))
-  console.log(`[sync] pulled ${data.length} payments`)
+  await db.repayments.bulkPut(data.map(row => ({ ...row, amount: Number(row.amount), not_synced: 0 })))
+  console.log(`[sync] pulled ${data.length} repayments`)
 }
 
 // ── Push ──────────────────────────────────────────────────────────────────────
@@ -153,7 +155,7 @@ async function pushBills() {
   if (dirty.length === 0) return
 
   // Push bills without lines
-  const billRows = dirty.map(({ not_synced: _ns, lines: _l, ...rest }) => rest)
+  const billRows = dirty.map(({ not_synced: _ns, lines: _l, shop_id: _sid, ...rest }) => rest)
 
   const { error: billError } = await supabase
     .from('bills')
@@ -168,7 +170,7 @@ async function pushBills() {
       item_id: line.item_id,
       name: line.name,
       unit: line.unit,
-      price_paise: line.price_paise,
+      price: line.price,
       quantity: line.quantity,
     }))
   )
@@ -185,20 +187,20 @@ async function pushBills() {
   console.log(`[sync] pushed ${dirty.length} bills with ${itemRows.length} items`)
 }
 
-async function pushPayments() {
-  const dirty = await db.payments.where('not_synced').equals(1).toArray()
+async function pushRepayments() {
+  const dirty = await db.repayments.where('not_synced').equals(1).toArray()
   if (dirty.length === 0) return
 
   const rows = dirty.map(({ not_synced: _ns, ...rest }) => rest)
 
   const { error } = await supabase
-    .from('payments')
+    .from('repayments')
     .upsert(rows, { onConflict: 'id', ignoreDuplicates: true })
 
-  if (error) { console.error('[sync] pushPayments failed:', error.message); return }
+  if (error) { console.error('[sync] pushRepayments failed:', error.message); return }
 
-  await db.payments.bulkPut(dirty.map(p => ({ ...p, not_synced: 0 })))
-  console.log(`[sync] pushed ${dirty.length} payments`)
+  await db.repayments.bulkPut(dirty.map(p => ({ ...p, not_synced: 0 })))
+  console.log(`[sync] pushed ${dirty.length} repayments`)
 }
 
 // ── Stock outbox ──────────────────────────────────────────────────────────────
@@ -254,12 +256,12 @@ async function triggerFull() {
 }
 
 async function countDirty(): Promise<number> {
-  const [items, customers, bills, payments, outbox] = await Promise.all([
+  const [items, customers, bills, repayments, outbox] = await Promise.all([
     db.items.where('not_synced').equals(1).count(),
     db.customers.where('not_synced').equals(1).count(),
     db.bills.where('not_synced').equals(1).count(),
-    db.payments.where('not_synced').equals(1).count(),
+    db.repayments.where('not_synced').equals(1).count(),
     db.stockOutbox.count(),
   ])
-  return items + customers + bills + payments + outbox
+  return items + customers + bills + repayments + outbox
 }

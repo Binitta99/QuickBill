@@ -11,13 +11,13 @@ export default function Items() {
 
   async function saveItem(e: { preventDefault(): void }) {
     e.preventDefault()
-    const price_paise = Math.round(Number(form.price) * 100)
-    if (!form.name.trim() || price_paise <= 0) return alert('Enter a name and price.')
+    const price = parseFloat(Number(form.price).toFixed(2))
+    if (!form.name.trim() || price <= 0) return alert('Enter a name and price.')
 
     await db.items.put({
       id: editing?.id ?? crypto.randomUUID(),
       name: form.name.trim(),
-      price_paise,
+      price,
       unit: form.unit.trim() || 'piece',
       favourite: form.favourite,
       available_qty: editing?.available_qty ?? 0,
@@ -29,7 +29,7 @@ export default function Items() {
 
   function edit(i: Item) {
     setEditing(i)
-    setForm({ name: i.name, price: String(i.price_paise / 100), unit: i.unit, favourite: i.favourite })
+    setForm({ name: i.name, price: String(i.price), unit: i.unit, favourite: i.favourite })
   }
 
   return (
@@ -53,7 +53,7 @@ export default function Items() {
 
       {items.map(i => (
         <div className="row" key={i.id}>
-          <span>{i.favourite ? '★ ' : ''}{i.name}, ₹{(i.price_paise / 100).toFixed(2)}/{i.unit}</span>
+          <span>{i.favourite ? '★ ' : ''}{i.name}, ₹{i.price.toFixed(2)}/{i.unit}</span>
           <button onClick={() => edit(i)}>Edit</button>
         </div>
       ))}

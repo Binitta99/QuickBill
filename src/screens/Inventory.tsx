@@ -82,7 +82,7 @@ export default function Inventory() {
                     {i.favourite ? '★ ' : ''}{i.name}
                   </td>
                   <td style={{ textAlign: 'right', padding: '8px 0' }}>
-                    {rupees(i.price_paise)}/{i.unit}
+                    {rupees(i.price)}/{i.unit}
                   </td>
                   <td style={{ textAlign: 'right', padding: '8px 0',
                     color: i.available_qty <= 5 ? '#c0392b' : 'inherit',

@@ -4,7 +4,7 @@ import { db, billTotal } from '../db'
 import { uploadDocs } from '../docsync'
 import { whatsappReminderUrl } from '../whatsapp'
 
-const rupees = (p: number) => `₹${(p / 100).toFixed(2)}`
+const rupees = (p: number) => `₹${p.toFixed(2)}`
 const tooBig = (f?: File) => !!f && f.size > 2 * 1024 * 1024
 
 function openDoc(file: Blob) {
@@ -19,7 +19,7 @@ export default function Customers() {
   const data = useLiveQuery(async () => ({
     customers: await db.customers.toArray(),
     bills: await db.bills.where('payment_mode').equals('credit').toArray(),
-    payments: await db.payments.toArray(),
+    repayments: await db.repayments.toArray(),
     docs: await db.customerDocs.toArray(),
   }), [])
   const [name, setName] = useState('')
@@ -42,7 +42,7 @@ export default function Customers() {
   const PAGE_SIZE = 10
 
   if (!data) return <p>Loading…</p>
-  const { customers, bills, payments, docs } = data
+  const { customers, bills, repayments, docs } = data
 
   const query = search.trim().toLowerCase()
   const filtered = customers
@@ -54,7 +54,7 @@ export default function Customers() {
 
   const pending = (id: string) =>
     bills.filter(b => b.customer_id === id).reduce((s, b) => s + billTotal(b), 0) -
-    payments.filter(p => p.customer_id === id).reduce((s, p) => s + p.amount_paise, 0)
+    repayments.filter(p => p.customer_id === id).reduce((s, p) => s + p.amount, 0)
 
   async function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()

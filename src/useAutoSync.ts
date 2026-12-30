@@ -14,7 +14,7 @@ export function useAutoSync() {
       db.items.where('not_synced').equals(1).count(),
       db.customers.where('not_synced').equals(1).count(),
       db.bills.where('not_synced').equals(1).count(),
-      db.payments.where('not_synced').equals(1).count(),
+      db.repayments.where('not_synced').equals(1).count(),
       db.stockOutbox.count(),
     ])
     return items + customers + bills + payments + outbox
