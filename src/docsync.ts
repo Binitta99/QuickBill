@@ -47,7 +47,64 @@ export async function uploadDocs() {
         console.error('[docs] Could not save local ID proof status:', localError)
       }
     }
+
   } finally {
     isUploadingDocs = false
+  }
+}
+
+export async function openCustomerDoc(
+  customerId: string,
+  savedPath?: string | null,
+): Promise<'opened' | 'missing' | 'error' | 'blocked'> {
+  const tab = window.open('', '_blank')
+  if (!tab) return 'blocked'
+
+  try {
+    const localDoc = await db.customerDocs.get(customerId)
+    if (localDoc) {
+      const url = URL.createObjectURL(localDoc.file)
+      tab.location.href = url
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      return 'opened'
+    }
+
+    let path = savedPath
+    if (!path) {
+      const { data: customer, error: customerError } = await supabase
+        .from('customers')
+        .select('id_proof_path')
+        .eq('id', customerId)
+        .maybeSingle()
+
+      if (customerError) {
+        console.error('[docs] Could not load ID proof path:', customerError.message)
+        tab.close()
+        return 'error'
+      }
+      path = customer?.id_proof_path
+    }
+
+    if (!path) {
+      tab.close()
+      return 'missing'
+    }
+
+    const { data, error } = await supabase.storage
+      .from('customer-ids')
+      .createSignedUrl(path, 60)
+
+    if (error) {
+      console.error('[docs] Could not create ID proof URL:', error.message)
+      tab.close()
+      return 'error'
+    }
+
+    tab.location.href = data.signedUrl
+    return 'opened'
+  } catch (error) {
+    console.error('[docs] Could not open ID proof:', error)
+    tab.close()
+    return 'error'
   }
 }

@@ -99,6 +99,9 @@ export default function Settings() {
         </p>
       </div>
 
+      {/* ── Shop phone and UPI ID (shops table) ── */}
+      <ShopContact />
+
       {/* ── UPI Payment Numbers ── */}
       <div className="card">
         <h3 style={{ margin: '0 0 4px' }}>UPI payment numbers</h3>
@@ -155,50 +158,94 @@ export default function Settings() {
           </div>
         </form>
       </div>
-
-      {/* ── Storage info ── */}
-      {/* <StorageInfo /> */}
     </section>
   )
 }
 
-// function StorageInfo() {
-//   const [info, setInfo] = useState<{ usage: string; quota: string; persistent: boolean } | null>(null)
+function ShopContact() {
+  const [phone, setPhone] = useState('')
+  const [upiId, setUpiId] = useState('')
+  const [loaded, setLoaded] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState('')
 
-//   useEffect(() => {
-//     if (!navigator.storage?.estimate) return
-//     navigator.storage.estimate().then(({ usage = 0, quota = 0 }) => {
-//       const toMB = (b: number) => (b / 1024 / 1024).toFixed(1) + ' MB'
-//       navigator.storage.persisted?.().then(persistent => {
-//         setInfo({ usage: toMB(usage), quota: toMB(quota), persistent: persistent ?? false })
-//       })
-//     })
-//   }, [])
+  useEffect(() => {
+    supabase
+      .from('shops')
+      .select('phone, upi_id')
+      .eq('id', shopId())
+      .single()
+      .then(({ data, error }) => {
+        // Stay disabled on failure, so blank fields can't overwrite saved values
+        if (error) return setError(`Could not load shop details: ${error.message}`)
+        setPhone(data.phone ?? '')
+        setUpiId(data.upi_id ?? '')
+        setLoaded(true)
+      })
+  }, [])
 
-//   if (!info) return null
+  async function save(e: { preventDefault(): void }) {
+    e.preventDefault()
+    const cleanUpi = upiId.trim()
+    setSaved(false)
 
-//   return (
-//     <div className="card">
-//       <h3 style={{ margin: '0 0 12px' }}>Local storage</h3>
-//       <div style={{ display: 'flex', gap: 24 }}>
-//         <div>
-//           <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Used</div>
-//           <div style={{ fontWeight: 700, fontSize: '1.2rem' }}>{info.usage}</div>
-//         </div>
-//         <div>
-//           <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Available</div>
-//           <div style={{ fontWeight: 700, fontSize: '1.2rem' }}>{info.quota}</div>
-//         </div>
-//         <div>
-//           <div style={{ fontSize: '0.8rem', color: 'var(--muted)' }}>Persistent</div>
-//           <div style={{ fontWeight: 700, fontSize: '1.2rem', color: info.persistent ? '#16a34a' : '#c0392b' }}>
-//             {info.persistent ? 'Yes ✓' : 'No'}
-//           </div>
-//         </div>
-//       </div>
-//       <p style={{ color: 'var(--muted)', fontSize: '0.8rem', margin: '12px 0 0' }}>
-//         "Persistent" means the browser won't delete offline data under storage pressure.
-//       </p>
-//     </div>
-//   )
-// }
+    if (phone && phone.length !== 10) return setError('Enter a 10 digit phone number.')
+    if (cleanUpi && !/^[\w.-]+@[a-zA-Z][a-zA-Z0-9.-]*$/.test(cleanUpi)) {
+      return setError('Enter a valid UPI ID, like shopname@okaxis.')
+    }
+
+    setSaving(true)
+    setError('')
+
+    // select() returns the changed rows, which shows if the update was blocked
+    const { data, error: saveErr } = await supabase
+      .from('shops')
+      .update({ phone: phone || null, upi_id: cleanUpi || null })
+      .eq('id', shopId())
+      .select('id')
+
+    setSaving(false)
+    if (saveErr) return setError(saveErr.message)
+    if (!data || data.length === 0) return setError('Not saved. Check the update policy on the shops table.')
+
+    setUpiId(cleanUpi)
+    setSaved(true)
+  }
+
+  return (
+    <div className="card">
+      <h3 style={{ margin: '0 0 16px' }}>Shop phone and UPI ID</h3>
+      <form onSubmit={save}>
+        <label style={{ display: 'block', marginBottom: 12 }}>
+          Phone number
+          <input
+            type="tel"
+            inputMode="numeric"
+            placeholder="9876543210"
+            value={phone}
+            disabled={!loaded}
+            onChange={e => { setPhone(e.target.value.replace(/\D/g, '').slice(0, 10)); setSaved(false) }}
+          />
+        </label>
+        <label style={{ display: 'block', marginBottom: 12 }}>
+          UPI ID
+          <input
+            placeholder="shopname@okaxis"
+            autoCapitalize="none"
+            value={upiId}
+            disabled={!loaded}
+            onChange={e => { setUpiId(e.target.value); setSaved(false) }}
+          />
+        </label>
+
+        {error && <p style={{ color: '#c0392b', fontSize: '0.875rem' }}>{error}</p>}
+
+        <button type="submit" className="primary" disabled={!loaded || saving}
+          style={{ width: 'auto', padding: '10px 24px' }}>
+          {saving ? 'Saving…' : saved ? '✓ Saved' : 'Save'}
+        </button>
+      </form>
+    </div>
+  )
+}
