@@ -1,19 +1,44 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
 import { db, type Item, type Bill } from '../db'
+import { shopId, supabase } from '../data'
 import UpiQr from '../components/UpiQr'
 
 const rupees = (p: number) => `₹${p.toFixed(2)}`
 type Row = { key: string; itemId: string; qty: string }
 const newRow = (itemId = ''): Row => ({ key: crypto.randomUUID(), itemId, qty: '1' })
 const payModes = [['cash', '💵', 'Cash'], ['upi', '📱', 'UPI'], ['credit', '📒', 'Credit']] as const
+const readCreditLimit = (key: string): number | null | undefined => {
+  const value = localStorage.getItem(key)
+  if (value === null) return undefined
+  if (value === '') return null
+  const limit = Number(value)
+  return Number.isFinite(limit) && limit >= 0 ? limit : undefined
+}
 
 export default function NewBill() {
   const navigate = useNavigate()
+  const shop = shopId()
+  const creditLimitKey = `creditLimit:${shop}`
+  const [creditLimit, setCreditLimit] = useState<number | null | undefined>(
+    () => readCreditLimit(creditLimitKey),
+  )
+  const [creditLimitError, setCreditLimitError] = useState(() =>
+    !navigator.onLine && readCreditLimit(creditLimitKey) === undefined
+      ? 'Connect to the internet to load the shop credit limit before making a credit bill.'
+      : '',
+  )
   const items = useLiveQuery(() => db.items.toArray(), []) ?? []
   const customers = useLiveQuery(() => db.customers.toArray(), []) ?? []
   const unsynced = useLiveQuery(() => db.bills.where('not_synced').equals(1).toArray(), []) ?? []
+  const creditData = useLiveQuery(async () => {
+    const [bills, repayments] = await Promise.all([
+      db.bills.where('payment_mode').equals('credit').toArray(),
+      db.repayments.toArray(),
+    ])
+    return { bills, repayments }
+  }, [])
   const [rows, setRows] = useState<Row[]>([newRow()])
   const [search, setSearch] = useState('')
   const [discount, setDiscount] = useState('')
@@ -29,6 +54,40 @@ export default function NewBill() {
   const custSearchRef = useRef<HTMLInputElement>(null)
   const addRowRef = useRef<HTMLButtonElement>(null)
   const focusRow = useRef('')
+
+  useEffect(() => {
+    let active = true
+    const cachedLimit = readCreditLimit(creditLimitKey)
+    if (!navigator.onLine) {
+      return () => { active = false }
+    }
+
+    supabase
+      .from('shops')
+      .select('credit_limit')
+      .eq('id', shop)
+      .single()
+      .then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          setCreditLimitError(cachedLimit === undefined
+            ? `Could not load the shop credit limit: ${error.message}`
+            : 'Could not refresh the shop credit limit. Using the last saved value.')
+          return
+        }
+
+        const limit = data.credit_limit == null ? null : Number(data.credit_limit)
+        if (limit !== null && (!Number.isFinite(limit) || limit < 0)) {
+          setCreditLimitError('The shop credit limit is invalid. Ask the owner to update it in Settings.')
+          return
+        }
+        setCreditLimit(limit)
+        localStorage.setItem(creditLimitKey, limit === null ? '' : String(limit))
+        setCreditLimitError('')
+      })
+
+    return () => { active = false }
+  }, [creditLimitKey, shop])
 
   const find = (id: string): Item | undefined => items.find(i => i.id === id)
   const lineTotal = (r: Row) => parseFloat(((find(r.itemId)?.price ?? 0) * (Number(r.qty) || 0)).toFixed(2))
@@ -55,6 +114,22 @@ export default function NewBill() {
   const subtotal = parseFloat(filled.reduce((sum, r) => sum + lineTotal(r), 0).toFixed(2))
   const discountAmt = parseFloat(Math.min(subtotal, Math.max(0, Number(discount) || 0)).toFixed(2))
   const total = parseFloat((subtotal - discountAmt).toFixed(2))
+  const currentCredit = choice && choice !== 'new' && creditData
+    ? creditData.bills
+      .filter(b => b.customer_id === choice)
+      .reduce((sum, bill) => sum + bill.total, 0)
+      - creditData.repayments
+        .filter(r => r.customer_id === choice)
+        .reduce((sum, repayment) => sum + repayment.amount, 0)
+    : 0
+  const creditBalanceLoading = mode === 'credit'
+    && creditLimit !== null && creditLimit !== undefined
+    && choice !== '' && choice !== 'new' && !creditData
+  const exceedsCreditLimit = mode === 'credit'
+    && !!choice && creditLimit !== null && creditLimit !== undefined
+    && !creditBalanceLoading && currentCredit + total > creditLimit
+  const creditCheckBlocked = mode === 'credit'
+    && (creditLimit === undefined || creditBalanceLoading || exceedsCreditLimit)
 
   const stockLeft = (item: Item) => Math.max(0, Number(item.available_qty ?? 0) - unsynced
     .flatMap(b => b.lines)
@@ -70,7 +145,7 @@ export default function NewBill() {
   const customerOk = mode !== 'credit'
     || (choice === 'new' ? !custNameError && !phoneError : choice !== '')
   const valid = filled.length > 0 && filled.every(r => find(r.itemId) && Number(r.qty) > 0)
-    && customerOk && !overStock
+    && customerOk && !overStock && !creditCheckBlocked
 
   const update = (key: string, change: Partial<Row>) =>
     setRows(rs => rs.map(r => r.key === key ? { ...r, ...change } : r))
@@ -310,8 +385,25 @@ export default function NewBill() {
         </p>
       )}
 
+      {mode === 'credit' && creditLimitError && (
+        <p className="form-error" role="alert">{creditLimitError}</p>
+      )}
+      {mode === 'credit' && creditLimit === undefined && !creditLimitError && (
+        <p role="status">Loading the shop credit limit…</p>
+      )}
+      {creditBalanceLoading && (
+        <p role="status">Checking this customer’s current credit balance…</p>
+      )}
+      {exceedsCreditLimit && (
+        <p className="form-error" role="alert">
+          ⚠ This credit bill would put the customer over the shop limit of {rupees(creditLimit)}.
+          Current balance: {rupees(currentCredit)}; this bill: {rupees(total)}.
+          Cash and UPI bills are still allowed.
+        </p>
+      )}
+
       <p role="status">
-        {valid || overStock ? ''
+        {valid || overStock || creditCheckBlocked ? ''
           : filled.length === 0 ? 'Select an item.'
           : !customerOk ? 'For credit, choose a customer or complete the required customer details.'
           : 'Check the item quantities.'}

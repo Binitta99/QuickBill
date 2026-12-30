@@ -7,6 +7,7 @@ create table shops (
   address text,
   phone text,
   upi_id text,
+  credit_limit numeric check (credit_limit is null or credit_limit >= 0),
   created_at timestamptz not null default now()
 );
 
@@ -125,6 +126,15 @@ alter table payments enable row level security;
 alter table applied_requests enable row level security;
 
 create policy p on shops for select to authenticated using (is_member(id));
+create policy shops_owner_update_settings on shops for update to authenticated
+  using (exists (
+    select 1 from shop_members
+    where shop_id = id and user_id = auth.uid() and role = 'owner'
+  ))
+  with check (exists (
+    select 1 from shop_members
+    where shop_id = id and user_id = auth.uid() and role = 'owner'
+  ));
 create policy p on shop_members for select to authenticated using (is_member(shop_id));
 create policy p on items to authenticated
   using (is_member(shop_id)) with check (is_member(shop_id));
@@ -138,6 +148,7 @@ create policy w on payments for insert to authenticated with check (is_member(sh
 revoke all on shops, shop_members, items, customers, bills, payments,
   applied_requests from anon, authenticated;
 grant select on shops, shop_members, items, customers, bills, payments to authenticated;
+grant update (phone, upi_id, credit_limit) on shops to authenticated;
 grant insert, update on customers to authenticated;
 grant insert on bills, payments to authenticated;
 -- phones cannot write available_qty

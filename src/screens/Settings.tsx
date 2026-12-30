@@ -165,25 +165,30 @@ export default function Settings() {
 function ShopContact() {
   const [phone, setPhone] = useState('')
   const [upiId, setUpiId] = useState('')
+  const [creditLimit, setCreditLimit] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
+  const shop = shopId()
 
   useEffect(() => {
     supabase
       .from('shops')
-      .select('phone, upi_id')
-      .eq('id', shopId())
+      .select('phone, upi_id, credit_limit')
+      .eq('id', shop)
       .single()
       .then(({ data, error }) => {
         // Stay disabled on failure, so blank fields can't overwrite saved values
         if (error) return setError(`Could not load shop details: ${error.message}`)
         setPhone(data.phone ?? '')
         setUpiId(data.upi_id ?? '')
+        const limit = data.credit_limit == null ? '' : String(data.credit_limit)
+        setCreditLimit(limit)
+        localStorage.setItem(`creditLimit:${shop}`, limit)
         setLoaded(true)
       })
-  }, [])
+  }, [shop])
 
   async function save(e: { preventDefault(): void }) {
     e.preventDefault()
@@ -194,6 +199,10 @@ function ShopContact() {
     if (cleanUpi && !/^[\w.-]+@[a-zA-Z][a-zA-Z0-9.-]*$/.test(cleanUpi)) {
       return setError('Enter a valid UPI ID, like shopname@okaxis.')
     }
+    const limit = creditLimit.trim() === '' ? null : Number(creditLimit)
+    if (limit !== null && (!Number.isFinite(limit) || limit < 0)) {
+      return setError('Enter a valid credit limit of zero or more.')
+    }
 
     setSaving(true)
     setError('')
@@ -201,8 +210,8 @@ function ShopContact() {
     // select() returns the changed rows, which shows if the update was blocked
     const { data, error: saveErr } = await supabase
       .from('shops')
-      .update({ phone: phone || null, upi_id: cleanUpi || null })
-      .eq('id', shopId())
+      .update({ phone: phone || null, upi_id: cleanUpi || null, credit_limit: limit })
+      .eq('id', shop)
       .select('id')
 
     setSaving(false)
@@ -210,12 +219,13 @@ function ShopContact() {
     if (!data || data.length === 0) return setError('Not saved. Check the update policy on the shops table.')
 
     setUpiId(cleanUpi)
+    localStorage.setItem(`creditLimit:${shop}`, limit === null ? '' : String(limit))
     setSaved(true)
   }
 
   return (
     <div className="card">
-      <h3 style={{ margin: '0 0 16px' }}>Shop phone and UPI ID</h3>
+      <h3 style={{ margin: '0 0 16px' }}>Shop details</h3>
       <form onSubmit={save}>
         <label style={{ display: 'block', marginBottom: 12 }}>
           Phone number
@@ -237,6 +247,21 @@ function ShopContact() {
             disabled={!loaded}
             onChange={e => { setUpiId(e.target.value); setSaved(false) }}
           />
+        </label>
+        <label style={{ display: 'block', marginBottom: 12 }}>
+          Customer credit limit (₹)
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            placeholder="Leave blank for no limit"
+            value={creditLimit}
+            disabled={!loaded}
+            onChange={e => { setCreditLimit(e.target.value); setSaved(false) }}
+          />
+          <small style={{ display: 'block', color: 'var(--muted)' }}>
+            New credit bills that would put a customer over this limit are blocked. Cash and UPI bills are not affected.
+          </small>
         </label>
 
         {error && <p style={{ color: '#c0392b', fontSize: '0.875rem' }}>{error}</p>}
