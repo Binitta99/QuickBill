@@ -148,6 +148,7 @@ export default function NewBill() {
           payment_mode: mode,
           created_by: localStorage.getItem('userId') ?? '',
           created_at: now,
+          is_edited: 0,                      // NEW: not edited yet
           not_synced: 1,
         })
       })

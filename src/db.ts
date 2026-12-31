@@ -91,6 +91,9 @@ export type Bill = {
   payment_mode: 'cash' | 'upi' | 'credit'
   created_by: string
   created_at: string
+  is_edited: number   // 0 = never edited, 1 = has been edited
+  edited_at?: string  // timestamp of last edit
+  edited_by?: string  // user_id of last editor
   not_synced: number
 }
 
@@ -183,6 +186,20 @@ class DB extends Dexie {
       bills:      'id, customer_id, payment_mode, created_at, not_synced',
       repayments: 'id, customer_id, created_at, not_synced',
       stockOutbox:'id, item_id',
+      customerDocs:'customer_id',
+    })
+
+    // Version 9: add bill edit tracking
+    // bills gains is_edited, edited_at, edited_by for audit trail
+    this.version(9).stores({
+      categories:  'id',
+      brands:      'id',
+      varieties:   'id, category_id',
+      items:       'id, category_id, brand_id, not_synced',
+      customers:   'id, not_synced',
+      bills:       'id, customer_id, payment_mode, created_at, not_synced',
+      repayments:  'id, customer_id, created_at, not_synced',
+      stockOutbox: 'id, item_id',
       customerDocs:'customer_id',
     })
   }

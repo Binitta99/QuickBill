@@ -5,6 +5,7 @@ import { db, billTotal } from '../db'
 import { shopId, supabase } from '../data'
 import UpiQr from '../components/UpiQr'
 import BillQr from '../components/BillQr'
+import EditBill from './EditBill'
 
 const rupees = (p: number) => `₹${p.toFixed(2)}`
 
@@ -16,11 +17,13 @@ export default function BillView() {
   const userName = localStorage.getItem('userName') || ''
   const [ownerName, setOwnerName] = useState(role === 'owner' ? userName : '')
   const [ownerNameError, setOwnerNameError] = useState('')
+  const [isEditing, setIsEditing] = useState(false)
+  const [refreshKey, setRefreshKey] = useState(0)
   const data = useLiveQuery(async () => {
     const bill = await db.bills.get(id)
     const customer = bill?.customer_id ? await db.customers.get(bill.customer_id) : undefined
     return { bill, customer }
-  }, [id])
+  }, [id, refreshKey])
 
   useEffect(() => {
     if (role === 'owner') return
@@ -40,6 +43,10 @@ export default function BillView() {
   const { bill, customer } = data
   if (!bill) return <p>Bill not found. <Link to="/bill/new">New bill</Link></p>
 
+  if (isEditing) {
+    return <EditBill bill={bill} onSave={() => { setIsEditing(false); setRefreshKey(k => k + 1) }} onCancel={() => setIsEditing(false)} />
+  }
+
   const shop = localStorage.getItem('shopName') || 'QuickBill'
   const shopPhone = localStorage.getItem('shopPhone') || ''
   const date = new Date(bill.created_at)
@@ -48,6 +55,8 @@ export default function BillView() {
   const printedAt = new Date().toLocaleString('en-IN')
   const mode = bill.payment_mode === 'upi' ? 'UPI' : bill.payment_mode === 'cash' ? 'Cash' : 'Credit'
   const subtotal = billTotal(bill) + bill.discount
+  const editedDate = bill.edited_at ? new Date(bill.edited_at) : null
+  const editedLabel = editedDate ? editedDate.toLocaleString('en-IN') : ''
 
   function share() {
     const text = [
@@ -121,6 +130,15 @@ export default function BillView() {
 
       {ownerNameError && <p className="form-error no-print" role="alert">{ownerNameError}</p>}
 
+      {bill.is_edited === 1 && (
+        <div className="card" role="note" style={{ background: '#f0f9ff', borderColor: '#0ea5e9', marginBottom: 16 }}>
+          <strong>✎ This bill was edited</strong>
+          <span style={{ fontSize: '0.9rem', color: 'var(--muted)' }}>
+            {' '}Last edited {editedLabel} {bill.edited_by && `by ${bill.edited_by}`}
+          </span>
+        </div>
+      )}
+
       <div className="bill-screen no-print">
         <h2>{shop}</h2>
         <p>{date.toLocaleString('en-IN')}</p>
@@ -149,6 +167,11 @@ export default function BillView() {
       <p className="no-print">
         <button type="button" onClick={() => window.print()}>Print / Save PDF</button>{' '}
         <button type="button" onClick={share}>Share on WhatsApp</button>{' '}
+        {role === 'owner' && (
+          <button type="button" onClick={() => setIsEditing(true)} style={{ background: '#3b82f6', color: '#fff', border: 'none' }}>
+            ✏️ Edit Bill
+          </button>
+        )}{' '}
         {bill.payment_mode === 'credit' && bill.customer_id && (
           <Link to={`/ledger?customer=${bill.customer_id}`}>View credit ledger →</Link>
         )}{' '}

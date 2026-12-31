@@ -109,6 +109,7 @@ async function pullBills() {
     .select(`
       id, customer_id, discount, total,
       payment_mode, created_by, created_at,
+      is_edited, edited_at, edited_by,
       bill_items ( item_id, name, unit, price, quantity )
     `)
 
@@ -123,6 +124,9 @@ async function pullBills() {
       payment_mode: row.payment_mode,
       created_by: row.created_by,
       created_at: row.created_at,
+      is_edited: row.is_edited ?? 0,
+      edited_at: row.edited_at,
+      edited_by: row.edited_by,
       lines: (row.bill_items as { item_id: string; name: string; unit: string; price: number; quantity: number }[])
         .map(l => ({ ...l, price: Number(l.price) })) ?? [],
       not_synced: 0,
@@ -183,7 +187,10 @@ async function pushBills() {
   if (dirty.length === 0) return
 
   // Push bills without lines
-  const billRows = dirty.map(({ not_synced: _ns, lines: _l, shop_id: _sid, ...rest }) => rest)
+  const billRows = dirty.map(({ not_synced: _ns, lines: _l, shop_id: _sid, ...rest }) => ({
+    ...rest,
+    is_edited: rest.is_edited ?? 0,
+  }))
 
   const { error: billError } = await supabase
     .from('bills')
