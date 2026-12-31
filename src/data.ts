@@ -21,14 +21,19 @@ export async function login(email: string, password: string) {
 
   const member = await supabase
     .from('shop_members')
-    .select('shop_id, role, shops(name, upi_id, phone)')
+    .select('shop_id, role, shops(name, upi_id, phone, credit_limit)')
     .eq('user_id', data.user.id)
     .limit(1)
     .single()
   if (member.error) throw new Error('This login is not linked to a shop.')
 
   const { shops } = member.data as unknown as {
-    shops: { name: string; upi_id: string | null; phone: string | null } | null
+    shops: {
+      name: string
+      upi_id: string | null
+      phone: string | null
+      credit_limit: number | null
+    } | null
   }
 
   localStorage.setItem('shop', member.data.shop_id)
@@ -36,6 +41,10 @@ export async function login(email: string, password: string) {
   localStorage.setItem('shopName', shops?.name ?? 'QuickBill')
   localStorage.setItem('shopPhone', shops?.phone ?? '')
   localStorage.setItem('upiId', shops?.upi_id ?? '')
+  localStorage.setItem(
+    `creditLimit:${member.data.shop_id}`,
+    shops?.credit_limit == null ? '' : String(shops.credit_limit),
+  )
   localStorage.setItem('userName', data.user.user_metadata.name ?? '')
   localStorage.setItem('email', data.user.email ?? '')
   localStorage.setItem('userId', data.user.id)

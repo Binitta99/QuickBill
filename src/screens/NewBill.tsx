@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useNavigate } from 'react-router-dom'
 import { db, type Item, type Bill, itemDisplayName } from '../db'
 import UpiQr from '../components/UpiQr'
+import { getCachedShopCreditLimit } from '../creditLimit'
 
 const rupees = (p: number) => `₹${p.toFixed(2)}`
 type Row = { key: string; itemId: string; qty: string }
@@ -75,6 +76,13 @@ export default function NewBill() {
     ? creditData.bills.filter(b => b.customer_id === choice).reduce((s, b) => s + b.total, 0)
       - creditData.repayments.filter(r => r.customer_id === choice).reduce((s, r) => s + r.amount, 0)
     : 0
+  const creditLimit = getCachedShopCreditLimit()
+  const projectedCredit = Number((currentCredit + total).toFixed(2))
+  const creditLimitCheckLoading = mode === 'credit' && creditLimit !== null
+    && !!choice && choice !== 'new' && !creditData
+  const canCheckCreditLimit = choice === 'new' || (!!selected && !!creditData)
+  const creditLimitExceeded = mode === 'credit' && creditLimit !== null
+    && canCheckCreditLimit && projectedCredit > creditLimit
 
   const stockLeft = (item: Item) => Math.max(0, Number(item.available_qty ?? 0) - unsynced
     .flatMap(b => b.lines).filter(l => l.item_id === item.id).reduce((s, l) => s + l.quantity, 0))
@@ -83,7 +91,7 @@ export default function NewBill() {
 
   const customerOk = mode !== 'credit' || (choice === 'new' ? !custNameError && !phoneError : choice !== '')
   const valid = filled.length > 0 && filled.every(r => find(r.itemId) && Number(r.qty) > 0)
-    && customerOk && !overStock
+    && customerOk && !overStock && !creditLimitCheckLoading && !creditLimitExceeded
 
   const update = (key: string, change: Partial<Row>) =>
     setRows(rs => rs.map(r => r.key === key ? { ...r, ...change } : r))
@@ -287,6 +295,16 @@ export default function NewBill() {
               Current balance: {rupees(currentCredit)}
             </p>
           )}
+          {creditLimitCheckLoading && (
+            <p role="status" style={{ color: 'var(--muted)', fontSize: '0.875rem' }}>
+              Loading the customer's balance to check the credit limit…
+            </p>
+          )}
+          {creditLimitExceeded && creditLimit !== null && (
+            <p className="form-error" role="alert">
+              Credit limit is {rupees(creditLimit)}. This bill would bring the customer's outstanding balance to {rupees(projectedCredit)}.
+            </p>
+          )}
 
           {choice === 'new' && (
             <>
@@ -334,7 +352,7 @@ export default function NewBill() {
       )}
 
       <p role="status">
-        {valid || overStock ? ''
+        {valid || overStock || creditLimitExceeded || creditLimitCheckLoading ? ''
           : filled.length === 0 ? 'Select an item.'
           : !customerOk ? 'For credit, choose a customer or complete the required customer details.'
           : 'Check the item quantities.'}

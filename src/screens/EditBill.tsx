@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Item, type Bill, itemDisplayName } from '../db'
+import { getCachedShopCreditLimit } from '../creditLimit'
 
 const rupees = (p: number) => `₹${p.toFixed(2)}`
 type Row = { key: string; itemId: string; qty: string; price: string }
@@ -16,6 +17,17 @@ export default function EditBill({ bill, onSave, onCancel }: EditBillProps) {
   const brands = useLiveQuery(() => db.brands.toArray(), []) ?? []
   const varieties = useLiveQuery(() => db.varieties.toArray(), []) ?? []
   const items = useLiveQuery(() => db.items.toArray(), []) ?? []
+  const creditData = useLiveQuery(async () => {
+    if (bill.payment_mode !== 'credit' || !bill.customer_id) return null
+    const [creditBills, repayments] = await Promise.all([
+      db.bills.where('payment_mode').equals('credit').toArray(),
+      db.repayments.toArray(),
+    ])
+    return creditBills.filter(entry => entry.customer_id === bill.customer_id)
+        .reduce((sum, entry) => sum + entry.total, 0)
+      - repayments.filter(entry => entry.customer_id === bill.customer_id)
+        .reduce((sum, entry) => sum + entry.amount, 0)
+  }, [bill.customer_id, bill.payment_mode])
 
   const [rows, setRows] = useState<Row[]>(
     bill.lines.map(line => ({
@@ -46,7 +58,18 @@ export default function EditBill({ bill, onSave, onCancel }: EditBillProps) {
   const discountAmt = parseFloat(Math.min(subtotal, Math.max(0, Number(discount) || 0)).toFixed(2))
   const total = parseFloat((subtotal - discountAmt).toFixed(2))
 
-  const valid = filled.length > 0 && filled.every(r => find(r.itemId) && Number(r.qty) > 0 && Number(r.price) > 0)
+  const creditLimit = getCachedShopCreditLimit()
+  const creditLimitCheckLoading = bill.payment_mode === 'credit' && !!bill.customer_id
+    && creditLimit !== null && creditData === undefined
+  const currentCredit = creditData ?? 0
+  const projectedCredit = Number((currentCredit - bill.total + total).toFixed(2))
+  const creditLimitExceeded = bill.payment_mode === 'credit' && !!bill.customer_id
+    && creditLimit !== null && creditData !== undefined
+    && projectedCredit > creditLimit && projectedCredit > currentCredit
+
+  const valid = filled.length > 0
+    && filled.every(r => find(r.itemId) && Number(r.qty) > 0 && Number(r.price) > 0)
+    && !creditLimitCheckLoading && !creditLimitExceeded
 
   const update = (key: string, change: Partial<Row>) =>
     setRows(rs => rs.map(r => r.key === key ? { ...r, ...change } : r))
@@ -207,6 +230,16 @@ export default function EditBill({ bill, onSave, onCancel }: EditBillProps) {
         <p>Discount: − {rupees(discountAmt)}</p>
         <p><strong>New total: {rupees(total)}</strong></p>
       </div>
+      {creditLimitCheckLoading && (
+        <p role="status" style={{ color: 'var(--muted)' }}>
+          Loading the customer's balance to check the credit limit…
+        </p>
+      )}
+      {creditLimitExceeded && creditLimit !== null && (
+        <p className="form-error" role="alert">
+          Credit limit is {rupees(creditLimit)}. This change would bring the customer's outstanding balance to {rupees(projectedCredit)}.
+        </p>
+      )}
 
       {/* Action buttons */}
       <div style={{ display: 'flex', gap: 8 }}>
