@@ -103,16 +103,31 @@ export default function Items() {
   async function saveAdd(e: { preventDefault(): void }) {
     e.preventDefault()
     if (!addState.category_id) return alert('Select a category.')
-    if (!addState.brand_id) return alert('Select a brand.')
-    const price = parseFloat(Number(addState.price).toFixed(2))
-    if (price <= 0) return alert('Enter a price.')
-
+    
     setSaving(true)
     try {
+      let brandId = addState.brand_id
+      
+      // If loose item, use/create "Loose" brand automatically
+      if (addState.is_loose) {
+        let looseBrand = brands.find(b => b.name === 'Loose')
+        if (!looseBrand) {
+          brandId = await addBrand('Loose')
+        } else {
+          brandId = looseBrand.id
+        }
+      } else {
+        // For packed items, brand is required
+        if (!brandId) return alert('Select a brand.')
+      }
+      
+      const price = parseFloat(Number(addState.price).toFixed(2))
+      if (price <= 0) return alert('Enter a price.')
+
       await db.items.add({
         id: crypto.randomUUID(),
         category_id: addState.category_id,
-        brand_id: addState.brand_id,
+        brand_id: brandId,
         variety_id: addState.variety_id || null,
         pack_qty: addState.is_loose ? null : (addState.pack_qty ? parseFloat(addState.pack_qty) : null),
         pack_unit: addState.is_loose ? null : (addState.pack_unit || null),
@@ -154,15 +169,30 @@ export default function Items() {
     e.preventDefault()
     if (!editState) return
     const price = parseFloat(Number(editState.price).toFixed(2))
-    if (!editState.category_id || !editState.brand_id || price <= 0)
-      return alert('Select category, brand and enter a price.')
+    if (!editState.category_id || price <= 0)
+      return alert('Select category and enter a price.')
 
     setSaving(true)
     try {
+      let brandId = editState.brand_id
+      
+      // If loose item, use/create "Loose" brand automatically
+      if (editState.is_loose) {
+        let looseBrand = brands.find(b => b.name === 'Loose')
+        if (!looseBrand) {
+          brandId = await addBrand('Loose')
+        } else {
+          brandId = looseBrand.id
+        }
+      } else {
+        // For packed items, brand is required
+        if (!brandId) return alert('Select a brand.')
+      }
+
       await db.items.put({
         ...editState.item,
         category_id: editState.category_id,
-        brand_id: editState.brand_id,
+        brand_id: brandId,
         variety_id: editState.variety_id || null,
         pack_qty: editState.is_loose ? null : (editState.pack_qty ? parseFloat(editState.pack_qty) : null),
         pack_unit: editState.is_loose ? null : (editState.pack_unit || null),
@@ -226,10 +256,12 @@ export default function Items() {
               onChange={id => setAddState(s => ({ ...s, category_id: id, variety_id: '' }))}
               onAdd={addCategory} />
 
-            <SelectOrAdd label="Brand" required value={addState.brand_id}
-              options={brands}
-              onChange={id => setAddState(s => ({ ...s, brand_id: id }))}
-              onAdd={addBrand} />
+            {!addState.is_loose && (
+              <SelectOrAdd label="Brand" required value={addState.brand_id}
+                options={brands}
+                onChange={id => setAddState(s => ({ ...s, brand_id: id }))}
+                onAdd={addBrand} />
+            )}
 
             <SelectOrAdd label="Variety" value={addState.variety_id}
               options={addVarieties}
@@ -418,10 +450,12 @@ export default function Items() {
                 options={categories}
                 onChange={id => setEditState(s => s && ({ ...s, category_id: id, variety_id: '' }))}
                 onAdd={addCategory} />
-              <SelectOrAdd label="Brand" required value={editState.brand_id}
-                options={brands}
-                onChange={id => setEditState(s => s && ({ ...s, brand_id: id }))}
-                onAdd={addBrand} />
+              {!editState.is_loose && (
+                <SelectOrAdd label="Brand" required value={editState.brand_id}
+                  options={brands}
+                  onChange={id => setEditState(s => s && ({ ...s, brand_id: id }))}
+                  onAdd={addBrand} />
+              )}
               <SelectOrAdd label="Variety" value={editState.variety_id}
                 options={editVarieties}
                 onChange={id => setEditState(s => s && ({ ...s, variety_id: id }))}
