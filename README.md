@@ -28,10 +28,11 @@ Apply database changes from `supabase/migrations`. The SQL files under `about/` 
 
 The daily Supabase Edge Function sends one SMS per eligible customer when the
 owner has enabled reminders, the customer still has an outstanding credit
-balance, and 30 days have passed since their latest repayment. For customers
-with no repayment history, the timer starts from their oldest credit bill. A
-later repayment starts a new reminder period. The owner can enable or disable
-reminders per customer on the Customers screen.
+balance, and the shop's configured reminder day limit has passed since the
+latest repayment. The limit defaults to 30 days and can be set from 1 to 365
+in Settings > Shop. For customers with no repayment history, the timer starts
+from their oldest credit bill. A later repayment starts a new reminder period.
+The owner can enable or disable reminders per customer on the Customers screen.
 
 Set up the server before deploying the app version that reads the consent field:
 

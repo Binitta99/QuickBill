@@ -47,6 +47,7 @@ function ShopContact() {
   const [phone, setPhone] = useState('')
   const [upiId, setUpiId] = useState('')
   const [creditLimit, setCreditLimit] = useState('')
+  const [smsReminderDays, setSmsReminderDays] = useState('30')
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -56,7 +57,7 @@ function ShopContact() {
   useEffect(() => {
     supabase
       .from('shops')
-      .select('phone, upi_id, credit_limit')
+      .select('phone, upi_id, credit_limit, sms_reminder_days')
       .eq('id', shop)
       .single()
       .then(({ data, error: err }) => {
@@ -65,6 +66,7 @@ function ShopContact() {
         setUpiId(data.upi_id ?? '')
         const limit = data.credit_limit == null ? '' : String(data.credit_limit)
         setCreditLimit(limit)
+        setSmsReminderDays(String(data.sms_reminder_days ?? 30))
         localStorage.setItem(`creditLimit:${shop}`, limit)
         setLoaded(true)
       })
@@ -80,11 +82,19 @@ function ShopContact() {
     const limit = creditLimit.trim() === '' ? null : Number(creditLimit)
     if (limit !== null && (!Number.isFinite(limit) || limit < 0))
       return setError('Enter a valid credit limit of zero or more.')
+    const reminderDays = Number(smsReminderDays)
+    if (!Number.isInteger(reminderDays) || reminderDays < 1 || reminderDays > 365)
+      return setError('Enter a reminder day limit from 1 to 365.')
 
     setSaving(true); setError('')
     const { data, error: saveErr } = await supabase
       .from('shops')
-      .update({ phone: phone || null, upi_id: cleanUpi || null, credit_limit: limit })
+      .update({
+        phone: phone || null,
+        upi_id: cleanUpi || null,
+        credit_limit: limit,
+        sms_reminder_days: reminderDays,
+      })
       .eq('id', shop).select('id')
     setSaving(false)
     if (saveErr) return setError(saveErr.message)
@@ -114,6 +124,14 @@ function ShopContact() {
             onChange={e => { setCreditLimit(e.target.value); setSaved(false) }} />
           <small style={{ display: 'block', color: 'var(--muted)' }}>
             Credit bills that exceed this limit are blocked. Cash and UPI are not affected.
+          </small>
+        </label>
+        <label style={{ display: 'block', marginBottom: 12 }}>Automatic SMS reminder delay (days)
+          <input type="number" min="1" max="365" step="1" required
+            value={smsReminderDays} disabled={!loaded}
+            onChange={e => { setSmsReminderDays(e.target.value); setSaved(false) }} />
+          <small style={{ display: 'block', color: 'var(--muted)' }}>
+            Reminders become eligible after this many days from the last repayment, or from the oldest credit bill if there has been no repayment.
           </small>
         </label>
         {error && <p style={{ color: '#c0392b', fontSize: '0.875rem' }}>{error}</p>}
