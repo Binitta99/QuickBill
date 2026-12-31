@@ -307,7 +307,7 @@ export default function NewBill() {
                 <label className="sms-reminder-option">
                   <span className="sms-reminder-option__copy">
                     <strong>Automatic SMS reminders</strong>
-                    <small>Send after 30 days if a balance remains.</small>
+                    <small>Send after the shop's configured day limit if a balance remains.</small>
                   </span>
                   <span className="sms-toggle">
                     <input className="sms-toggle__input" type="checkbox" role="switch"
