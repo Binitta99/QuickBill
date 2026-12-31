@@ -1,1 +1,7 @@
 project_id = "quickbill"
+
+[functions.credit-sms-reminders]
+verify_jwt = false
+
+[functions.send-credit-reminder-now]
+verify_jwt = false

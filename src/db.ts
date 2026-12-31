@@ -61,6 +61,7 @@ export type Customer = {
   address?: string
   id_proof_path?: string | null
   total_credit_amount?: number
+  sms_reminder_consent?: boolean
   not_synced: number
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, billTotal } from '../db'
+import { shopId, supabase } from '../data'
 import { openCustomerDoc, uploadDocs } from '../docsync'
 import { whatsappReminderUrl } from '../whatsapp'
 
@@ -8,6 +9,7 @@ const rupees = (p: number) => `₹${p.toFixed(2)}`
 const tooBig = (f?: File) => !!f && f.size > 2 * 1024 * 1024
 
 export default function Customers() {
+  const isOwner = localStorage.getItem('role') === 'owner'
   const data = useLiveQuery(async () => ({
     customers: await db.customers.toArray(),
     bills: await db.bills.where('payment_mode').equals('credit').toArray(),
@@ -17,10 +19,17 @@ export default function Customers() {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [address, setAddress] = useState('')
+  const [smsReminderConsent, setSmsReminderConsent] = useState(false)
   const [file, setFile] = useState<File>()
   const [search, setSearch] = useState('')
   const [cloudDocError, setCloudDocError] = useState<{
     customerId: string
+    message: string
+  }>()
+  const [sendingReminderFor, setSendingReminderFor] = useState<string>()
+  const [reminderFeedback, setReminderFeedback] = useState<{
+    customerId: string
+    kind: 'success' | 'error'
     message: string
   }>()
 
@@ -68,6 +77,7 @@ export default function Customers() {
           name: name.trim(),
           phone,
           address: address.trim() || undefined,
+          sms_reminder_consent: smsReminderConsent,
           not_synced: 1,
         })
         if (file) await db.customerDocs.put({ customer_id: id, file })
@@ -75,6 +85,7 @@ export default function Customers() {
       setName('')
       setPhone('')
       setAddress('')
+      setSmsReminderConsent(false)
       setFile(undefined)
       form.reset()
       uploadDocs()
@@ -88,6 +99,54 @@ export default function Customers() {
     if (tooBig(f)) return alert('The file must be under 2 MB.')
     await db.customerDocs.put({ customer_id: id, file: f })
     uploadDocs()
+  }
+
+  async function updateSmsReminderConsent(customerId: string, consent: boolean) {
+    try {
+      await db.customers.update(customerId, { sms_reminder_consent: consent, not_synced: 1 })
+    } catch (err) {
+      alert((err as Error).message)
+    }
+  }
+
+  async function sendReminderNow(customerId: string, customerName: string) {
+    if (!window.confirm(`Send an SMS reminder to ${customerName} now? This bypasses the 30-day wait.`)) return
+    setSendingReminderFor(customerId)
+    setReminderFeedback(undefined)
+    try {
+      const { error } = await supabase.functions.invoke('send-credit-reminder-now', {
+        body: {
+          customer_id: customerId,
+          shop_id: shopId(),
+          request_id: crypto.randomUUID(),
+        },
+      })
+      if (error) {
+        let message = error.message
+        if ('context' in error && error.context instanceof Response) {
+          try {
+            const body = await error.context.clone().json() as { error?: string }
+            if (body.error) message = body.error
+          } catch {
+            // Keep the original Supabase error when the response is not JSON.
+          }
+        }
+        throw new Error(message)
+      }
+      setReminderFeedback({
+        customerId,
+        kind: 'success',
+        message: 'SMS accepted by Twilio.',
+      })
+    } catch (err) {
+      setReminderFeedback({
+        customerId,
+        kind: 'error',
+        message: (err as Error).message,
+      })
+    } finally {
+      setSendingReminderFor(undefined)
+    }
   }
 
   async function viewCustomerDoc(customerId: string, path?: string | null) {
@@ -113,6 +172,21 @@ export default function Customers() {
           value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} /></p>
         <p><input type="text" aria-label="Address" placeholder="Address" required
           value={address} onChange={e => setAddress(e.target.value)} /></p>
+        {isOwner && (
+          <label className="sms-reminder-option">
+            <span className="sms-reminder-option__copy">
+              <strong>Automatic SMS reminders</strong>
+              <small>Send after 30 days if a balance remains.</small>
+            </span>
+            <span className="sms-toggle">
+              <input className="sms-toggle__input" type="checkbox" role="switch"
+                checked={smsReminderConsent} aria-label="Enable automatic SMS reminders for this customer"
+                onChange={e => setSmsReminderConsent(e.target.checked)} />
+              <span className="sms-toggle__track" aria-hidden="true"><span /></span>
+              <span className="sms-toggle__state">{smsReminderConsent ? 'On' : 'Off'}</span>
+            </span>
+          </label>
+        )}
         <p><label>ID proof (photo or PDF){' '}
           <input type="file" accept="image/*,application/pdf" required
             onChange={e => setFile(e.target.files?.[0])} /></label></p>
@@ -127,7 +201,7 @@ export default function Customers() {
           <div className="sheet">
             <table>
               <thead>
-                <tr><th>Name</th><th>Phone no</th><th>Address</th><th>ID proof</th><th>Pending amount</th><th>Reminder</th></tr>
+                <tr><th>Name</th><th>Phone no</th><th>Address</th><th>ID proof</th><th>Pending amount</th><th>SMS reminder</th><th>Reminder</th></tr>
               </thead>
               <tbody>
                 {shown.map(c => {
@@ -172,6 +246,43 @@ export default function Customers() {
 
                     </td>
                     <td>{rupees(balance)}</td>
+                    <td>
+                      <div className="sms-reminder-actions">
+                        {isOwner ? (
+                          <label className="sms-toggle sms-toggle--compact">
+                            <input className="sms-toggle__input" type="checkbox" role="switch"
+                              aria-label={`Enable automatic SMS reminders for ${c.name}`}
+                              checked={c.sms_reminder_consent === true} disabled={!c.phone}
+                              onChange={e => { void updateSmsReminderConsent(c.id, e.target.checked) }} />
+                            <span className="sms-toggle__track" aria-hidden="true"><span /></span>
+                            <span className="sms-toggle__state">{c.sms_reminder_consent === true ? 'On' : 'Off'}</span>
+                          </label>
+                        ) : (
+                          <span className={`sms-reminder-status ${c.sms_reminder_consent === true ? 'is-enabled' : 'is-disabled'}`}>
+                            {c.sms_reminder_consent === true ? 'On' : 'Off'}
+                          </span>
+                        )}
+                        {isOwner && c.phone && balance > 0 && c.sms_reminder_consent === true && (
+                          <button
+                            type="button"
+                            className="sms-remind-now"
+                            disabled={sendingReminderFor === c.id}
+                            title="Send an SMS now, bypassing the 30-day wait."
+                            onClick={() => { void sendReminderNow(c.id, c.name) }}
+                          >
+                            {sendingReminderFor === c.id ? 'Sending…' : 'Remind now'}
+                          </button>
+                        )}
+                        {reminderFeedback?.customerId === c.id && (
+                          <small
+                            className={`sms-reminder-feedback is-${reminderFeedback.kind}`}
+                            role={reminderFeedback.kind === 'error' ? 'alert' : 'status'}
+                          >
+                            {reminderFeedback.message}
+                          </small>
+                        )}
+                      </div>
+                    </td>
                     <td>
                       {c.phone && balance > 0 ? (
                         <a

@@ -11,6 +11,7 @@ const payModes = [['cash', '💵', 'Cash'], ['upi', '📱', 'UPI'], ['credit', '
 
 export default function NewBill() {
   const navigate = useNavigate()
+  const isOwner = localStorage.getItem('role') === 'owner'
   const categories = useLiveQuery(() => db.categories.toArray(), []) ?? []
   const brands     = useLiveQuery(() => db.brands.toArray(), []) ?? []
   const varieties  = useLiveQuery(() => db.varieties.toArray(), []) ?? []
@@ -34,6 +35,7 @@ export default function NewBill() {
   const [custName, setCustName] = useState('')
   const [phone, setPhone] = useState('')
   const [custAddress, setCustAddress] = useState('')
+  const [smsReminderConsent, setSmsReminderConsent] = useState(false)
   const [custFile, setCustFile] = useState<File | undefined>()
   const [saving, setSaving] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -123,7 +125,8 @@ export default function NewBill() {
           customerId = crypto.randomUUID()
           await db.customers.add({
             id: customerId, name: custName.trim(),
-            phone, address: custAddress.trim() || undefined, not_synced: 1,
+            phone, address: custAddress.trim() || undefined,
+            sms_reminder_consent: smsReminderConsent, not_synced: 1,
           })
           if (custFile) await db.customerDocs.put({ customer_id: customerId, file: custFile })
         }
@@ -299,6 +302,21 @@ export default function NewBill() {
                 <input type="text" placeholder="Address" value={custAddress}
                   onChange={e => setCustAddress(e.target.value)} />
               </label></p>
+              {isOwner && (
+                <label className="sms-reminder-option">
+                  <span className="sms-reminder-option__copy">
+                    <strong>Automatic SMS reminders</strong>
+                    <small>Send after 30 days if a balance remains.</small>
+                  </span>
+                  <span className="sms-toggle">
+                    <input className="sms-toggle__input" type="checkbox" role="switch"
+                      checked={smsReminderConsent} aria-label="Enable automatic SMS reminders for this customer"
+                      onChange={e => setSmsReminderConsent(e.target.checked)} />
+                    <span className="sms-toggle__track" aria-hidden="true"><span /></span>
+                    <span className="sms-toggle__state">{smsReminderConsent ? 'On' : 'Off'}</span>
+                  </span>
+                </label>
+              )}
               <p><label>ID proof (photo or PDF){' '}
                 <input type="file" accept="image/*,application/pdf"
                   onChange={e => setCustFile(e.target.files?.[0])} />

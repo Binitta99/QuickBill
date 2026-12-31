@@ -89,7 +89,7 @@ async function pullItems() {
 async function pullCustomers() {
   const { data, error } = await supabase
     .from('customers')
-    .select('id, name, phone, address, id_proof_path, total_credit_amount')
+    .select('id, name, phone, address, id_proof_path, total_credit_amount, sms_reminder_consent')
 
   if (error) { console.error('[sync] pullCustomers failed:', error.message); return }
 
@@ -97,7 +97,7 @@ async function pullCustomers() {
   const dirtyIds = new Set(localDirty.map(c => c.id))
   const synced = data
     .filter(row => !dirtyIds.has(row.id))
-    .map(row => ({ ...row, not_synced: 0 }))
+    .map(row => ({ ...row, sms_reminder_consent: row.sms_reminder_consent ?? false, not_synced: 0 }))
 
   await db.customers.bulkPut([...synced, ...localDirty])
   console.log(`[sync] pulled ${data.length} customers`)
@@ -164,8 +164,8 @@ async function pushCustomers() {
   const dirty = await db.customers.where('not_synced').equals(1).toArray()
   if (dirty.length === 0) return
 
-  const rows = dirty.map(({ id, name, phone, address, id_proof_path }) => ({
-    id, name, phone, address, id_proof_path,
+  const rows = dirty.map(({ id, name, phone, address, id_proof_path, sms_reminder_consent }) => ({
+    id, name, phone, address, id_proof_path, sms_reminder_consent: sms_reminder_consent ?? false,
   }))
 
   const { error } = await supabase
